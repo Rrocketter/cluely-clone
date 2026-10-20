@@ -40,16 +40,16 @@ public struct SSEParser: Sendable {
 
         switch json["type"]?.stringValue {
         case "content_block_start":
-            guard let index = json["index"]?.numberValue,
+            guard let index = json["index"]?.numberValue.flatMap({ Int(exactly: $0) }),
                   case .object(let members)? = json["content_block"] else {
                 throw BackendError.stream("Malformed content block from the Claude API")
             }
-            blocks.append(Block(index: Int(index), members: members))
+            blocks.append(Block(index: index, members: members))
             return []
 
         case "content_block_delta":
-            guard let index = json["index"]?.numberValue, let delta = json["delta"],
-                  let n = blocks.lastIndex(where: { $0.index == Int(index) }) else {
+            guard let index = json["index"]?.numberValue.flatMap({ Int(exactly: $0) }), let delta = json["delta"],
+                  let n = blocks.lastIndex(where: { $0.index == index }) else {
                 throw BackendError.stream("Malformed content delta from the Claude API")
             }
             switch delta["type"]?.stringValue {
@@ -62,7 +62,7 @@ public struct SSEParser: Sendable {
             case "signature_delta":
                 blocks[n].append(delta["signature"]?.stringValue ?? "", to: "signature")
             default:
-                break
+                break // citations_delta / input_json_delta intentionally ignored: no tools or citations are requested.
             }
             return []
 

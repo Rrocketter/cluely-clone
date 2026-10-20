@@ -144,7 +144,7 @@ struct ClaudeAPIRequestTests {
 
     @Test func truncatedStreamThrows() async throws {
         let backend = ClaudeAPIBackend(apiKey: { "k-truncated" }, session: StubProtocol.session())
-        await #expect(throws: BackendError.self) {
+        await #expect(throws: BackendError.stream("The Claude API response ended unexpectedly")) {
             for try await _ in backend.stream(request([])) {}
         }
     }

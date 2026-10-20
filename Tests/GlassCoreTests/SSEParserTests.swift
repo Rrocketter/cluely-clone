@@ -46,7 +46,6 @@ struct SSEParserTests {
     }
 
     @Test func refusalThrows() throws {
-        #expect(throws: BackendError.self) { try run("refusal") }
         do { _ = try run("refusal"); Issue.record("expected throw") } catch let e as BackendError {
             guard case .refused = e else { Issue.record("wrong error \(e)"); return }
         }
@@ -69,6 +68,16 @@ struct SSEParserTests {
         var p = SSEParser()
         #expect(throws: BackendError.self) { try p.feed(line: "data: {not json") }
     }
+
+    @Test func hugeBlockIndexThrowsInsteadOfTrapping() {
+        var p = SSEParser()
+        let start = #"data: {"type":"content_block_start","index":1e300,"content_block":{"type":"text","text":""}}"#
+        #expect(throws: BackendError.stream("Malformed content block from the Claude API")) { try p.feed(line: start) }
+        var q = SSEParser()
+        _ = try? q.feed(line: #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#)
+        let delta = #"data: {"type":"content_block_delta","index":1.5,"delta":{"type":"text_delta","text":"x"}}"#
+        #expect(throws: BackendError.stream("Malformed content delta from the Claude API")) { try q.feed(line: delta) }
+    }
 }
 
 struct JSONValueTests {
@@ -82,5 +91,10 @@ struct JSONValueTests {
         let v = try JSONValue(parsing: Data(#"{"b":1,"a":2}"#.utf8))
         #expect(v.serialized == #"{"b":1,"a":2}"#)
         #expect(v["a"] == .number(2))
+    }
+
+    @Test func notCodableSoOnlyOrderedSerializerExists() {
+        #expect(!(JSONValue.self is any Encodable.Type))
+        #expect(!(JSONValue.self is any Decodable.Type))
     }
 }

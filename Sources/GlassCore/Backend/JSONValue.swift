@@ -2,8 +2,12 @@ import Foundation
 
 /// Minimal JSON tree. Objects keep their members in parsed/inserted order so a value
 /// parsed with `init(parsing:)` re-serializes (`serialized`) to the same compact JSON,
-/// which is what lets assistant blocks be replayed to the API verbatim.
-public enum JSONValue: Codable, Equatable, Sendable {
+/// which is what lets assistant blocks (thinking + signature) be replayed to the API verbatim.
+///
+/// `init(parsing:)` / `serialized` are the ONLY supported encoding path. JSONValue is
+/// deliberately not `Codable`: JSONEncoder/JSONDecoder do not preserve object key order,
+/// so a Codable round trip would silently break verbatim replay.
+public enum JSONValue: Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
@@ -217,47 +221,5 @@ public enum JSONValue: Codable, Equatable, Sendable {
             }
         }
         out += "\""
-    }
-
-    // MARK: Codable (interop; `serialized` is the order-preserving path)
-
-    private struct AnyKey: CodingKey {
-        var stringValue: String
-        var intValue: Int? { nil }
-        init(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { nil }
-    }
-
-    public init(from decoder: Decoder) throws {
-        if let c = try? decoder.container(keyedBy: AnyKey.self) {
-            self = .object(try c.allKeys.map { Member(key: $0.stringValue, value: try c.decode(JSONValue.self, forKey: $0)) })
-            return
-        }
-        if var a = try? decoder.unkeyedContainer() {
-            var items: [JSONValue] = []
-            while !a.isAtEnd { items.append(try a.decode(JSONValue.self)) }
-            self = .array(items)
-            return
-        }
-        let c = try decoder.singleValueContainer()
-        if c.decodeNil() { self = .null }
-        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
-        else if let d = try? c.decode(Double.self) { self = .number(d) }
-        else { self = .string(try c.decode(String.self)) }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .object(let members):
-            var c = encoder.container(keyedBy: AnyKey.self)
-            for m in members { try c.encode(m.value, forKey: AnyKey(stringValue: m.key)) }
-        case .array(let items):
-            var c = encoder.unkeyedContainer()
-            for v in items { try c.encode(v) }
-        case .null: var c = encoder.singleValueContainer(); try c.encodeNil()
-        case .bool(let b): var c = encoder.singleValueContainer(); try c.encode(b)
-        case .number(let d): var c = encoder.singleValueContainer(); try c.encode(d)
-        case .string(let s): var c = encoder.singleValueContainer(); try c.encode(s)
-        }
     }
 }
