@@ -16,7 +16,7 @@ build:
 	codesign --force --sign "$(SIGN_IDENTITY)" --entitlements Resources/Glass.entitlements $(APP)
 
 run: build
-	open $(APP)
+	open $(APP) --args $(ARGS)
 
 test:
 	swift test $(TEST_FLAGS)
