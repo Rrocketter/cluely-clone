@@ -5,4 +5,5 @@ enum Log {
     static let app = Logger(subsystem: subsystem, category: "app")
     static let audio = Logger(subsystem: subsystem, category: "audio")
     static let backend = Logger(subsystem: subsystem, category: "backend")
+    static let overlay = Logger(subsystem: subsystem, category: "overlay")
 }

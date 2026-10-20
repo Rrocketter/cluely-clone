@@ -1,0 +1,144 @@
+import AppKit
+import SwiftUI
+import GlassCore
+
+struct OverlayRootView: View {
+    @Bindable var model: OverlayModel
+    var coordinator: AskCoordinator
+
+    private var isExpanded: Bool { coordinator.state != .idle || model.card != nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            bar
+            if isExpanded {
+                Divider()
+                ScrollView(.vertical) {
+                    content
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.contentHeight = $0 }
+                }
+                .scrollIndicators(.automatic)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+    }
+
+    // MARK: Bar
+
+    private var bar: some View {
+        HStack(spacing: 10) {
+            DragHandle(onDragEnded: { model.onDragEnded?() })
+                .frame(width: 14, height: 28)
+                .help("Drag to move")
+            TextField("Ask about your screen…", text: $model.question)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15))
+                .onSubmit {
+                    let text = model.question
+                    model.question = ""
+                    model.onSubmit?(text)
+                }
+                .onExitCommand { model.onCancel?() }
+            Toggle(isOn: .constant(false)) {
+                Image(systemName: "mic")
+            }
+            .toggleStyle(.button)
+            .disabled(true)
+            .help("Listening arrives in a later update")
+            Circle()
+                .fill(statusColor)
+                .frame(width: 9, height: 9)
+                .help(statusHelp)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: OverlayController.compactSize.height)
+    }
+
+    private var statusColor: Color {
+        if model.card != nil { return .orange }
+        switch coordinator.state {
+        case .idle: return .gray
+        case .streaming: return .blue
+        case .done, .interrupted: return .green
+        case .failed: return .red
+        }
+    }
+
+    private var statusHelp: String {
+        switch coordinator.state {
+        case .idle: "Idle"
+        case .streaming: "Answering…"
+        case .done: "Done"
+        case .interrupted: "Interrupted"
+        case .failed: "Error"
+        }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let card = model.card {
+                StatusCardView(card: card, onDismiss: { model.card = nil })
+            }
+            switch coordinator.state {
+            case .idle:
+                EmptyView()
+            case .streaming(let text, let auto):
+                AnswerView(text: text, auto: auto, interrupted: false, streaming: true, moreExpanded: $model.moreExpanded)
+            case .done(let text, let auto):
+                AnswerView(text: text, auto: auto, interrupted: false, streaming: false, moreExpanded: $model.moreExpanded)
+            case .interrupted(let text):
+                AnswerView(text: text, auto: false, interrupted: true, streaming: false, moreExpanded: $model.moreExpanded)
+            case .failed(let message):
+                StatusCardView(card: StatusCard(title: "Request failed", message: message), onDismiss: nil)
+            }
+            if coordinator.session.turnCount >= 20 {
+                HStack(spacing: 8) {
+                    Text("Long session — start fresh?")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("New session") { coordinator.newSession() }
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+}
+
+/// A grip that moves the window. `performDrag` runs until mouse-up, then reports the move.
+private struct DragHandle: NSViewRepresentable {
+    var onDragEnded: () -> Void
+
+    final class HandleView: NSView {
+        var onDragEnded: (() -> Void)?
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.secondaryLabelColor.setFill()
+            for row in 0..<3 {
+                for col in 0..<2 {
+                    let r = NSRect(x: bounds.midX - 4 + CGFloat(col) * 6, y: bounds.midY - 6 + CGFloat(row) * 5, width: 2.5, height: 2.5)
+                    NSBezierPath(ovalIn: r).fill()
+                }
+            }
+        }
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+            onDragEnded?()
+        }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    }
+
+    func makeNSView(context: Context) -> HandleView {
+        let v = HandleView()
+        v.onDragEnded = onDragEnded
+        return v
+    }
+
+    func updateNSView(_ nsView: HandleView, context: Context) {
+        nsView.onDragEnded = onDragEnded
+    }
+}

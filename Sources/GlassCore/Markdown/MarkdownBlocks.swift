@@ -87,3 +87,10 @@ private func numberedItem(_ line: String) -> String? {
     guard rest.hasPrefix(". ") else { return nil }
     return rest.dropFirst(2).trimmingCharacters(in: .whitespaces)
 }
+
+/// Splits at the first `.rule`: `summary` is everything before it, `detail` everything after
+/// (the rule itself is dropped). No rule → all blocks are summary.
+public func splitAtFirstRule(_ blocks: [MDBlock]) -> (summary: [MDBlock], detail: [MDBlock]) {
+    guard let i = blocks.firstIndex(of: .rule) else { return (blocks, []) }
+    return (Array(blocks[..<i]), Array(blocks[(i + 1)...]))
+}

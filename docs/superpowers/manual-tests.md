@@ -10,7 +10,7 @@
 
 ## M1: Overlay panel spike
 
-Launch with `make run ARGS="--debug-show-panel"` (or Debug > Show test panel).
+Launch with `make run` (since Task 10 the overlay shows at launch; the spike's `--debug-show-panel` / Debug > Show test panel are gone).
 
 - [ ] (a) QuickTime > New Screen Recording (full screen) with the panel visible: the recording does not show the panel.
   Result:
@@ -34,4 +34,33 @@ Launch with `make run ARGS="--debug-audio-probe"` (or Debug > Audio probe (10 s)
 - [ ] (c) `probe summary me` maxRMS rises while speaking; neither source is silent throughout.
   Result:
 - [ ] (d) Mic denied: probe continues with system audio only and logs "microphone not granted".
+  Result:
+
+## M2: Overlay UI (Task 10)
+
+Launch with `make run`. The overlay shows at launch, top-center of the main screen (or where you last left it). Menu: "Show/Hide Glass", "New session".
+
+- [ ] (a) Compact bar ~520×56: grip, "Ask about your screen…" field, greyed-out mic toggle (disabled), grey status dot.
+  Result:
+- [ ] (b) Click into TextEdit, then click the overlay field and type: text goes into the field, and the menu bar still says TextEdit (Glass never activates).
+  Result:
+- [ ] (c) No API key: type a question + Return → panel expands with a "Request failed" card ("No API key …"), dot red.
+  Result:
+- [ ] (d) With an API key: ask "Write two-sum in Swift with a short explanation" → panel expands with animation (max 600 pt, then scrolls), dot blue while streaming then green; headings/bullets render; inline `code`/**bold** render.
+  Result:
+- [ ] (e) Content after the first `---` is hidden behind "More ▾"; clicking it reveals the detail ("Less ▴" collapses again). A new ask starts collapsed.
+  Result:
+- [ ] (f) Code block: monospaced, keywords/strings/comments/numbers coloured, language label; "Copy" puts the exact code on the clipboard (paste in TextEdit) and shows "Copied" briefly.
+  Result:
+- [ ] (g) Ask again while an answer is streaming → the new answer replaces it; if you catch the old state, it shows an "interrupted" badge. ("auto" badge arrives with M3 auto mode.)
+  Result:
+- [ ] (h) Opacity: the panel is slightly translucent (settings default overlayOpacity 0.92; window alpha 0.92 in the window list). (Settings UI for it arrives in Task 13.)
+  Result:
+- [ ] (i) Drag the panel by its grip to a new spot, quit, `make run` again → it reopens at the same spot (clamped on-screen if that display is gone).
+  Result:
+- [ ] (j) Escape (with the field focused or the panel key) hides the overlay; menu "Show/Hide Glass" brings it back with the answer intact.
+  Result:
+- [ ] (k) "New session" clears the answer and collapses the panel to the bar. After 20 asks in one session a "Long session — start fresh?" hint with a "New session" button appears.
+  Result:
+- [ ] (l) Screen recording / `screencapture -x` still excludes the panel (sharingType .none unchanged).
   Result:

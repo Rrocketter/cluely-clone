@@ -4,7 +4,8 @@ import GlassCore
 @MainActor
 final class MenuBarController {
     private let statusItem: NSStatusItem
-    private var testPanel: OverlayPanel?
+    private let overlay: OverlayController
+    private let coordinator: AskCoordinator
     private let menu = NSMenu()
     private let titleItem: NSMenuItem
     private let permissions = PermissionsCoordinator()
@@ -12,7 +13,9 @@ final class MenuBarController {
     private var settingsPane: PrivacyPane = .screenRecording
     private var probeRunning = false
 
-    init() {
+    init(overlay: OverlayController, coordinator: AskCoordinator) {
+        self.overlay = overlay
+        self.coordinator = coordinator
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(
             systemSymbolName: "circle.lefthalf.filled",
@@ -24,11 +27,15 @@ final class MenuBarController {
         titleItem = title
         menu.addItem(title)
         menu.addItem(.separator())
+        let toggleItem = NSMenuItem(title: "Show/Hide Glass", action: #selector(toggleOverlay), keyEquivalent: "")
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+        let sessionItem = NSMenuItem(title: "New session", action: #selector(newSession), keyEquivalent: "")
+        sessionItem.target = self
+        menu.addItem(sessionItem)
+        menu.addItem(.separator())
         let debugItem = NSMenuItem(title: "Debug", action: nil, keyEquivalent: "")
         let debugMenu = NSMenu(title: "Debug")
-        let testItem = NSMenuItem(title: "Show test panel", action: #selector(toggleTestPanel), keyEquivalent: "")
-        testItem.target = self
-        debugMenu.addItem(testItem)
         let probeItem = NSMenuItem(title: "Audio probe (10 s)", action: #selector(runAudioProbe), keyEquivalent: "")
         probeItem.target = self
         debugMenu.addItem(probeItem)
@@ -43,34 +50,13 @@ final class MenuBarController {
         statusItem.menu = menu
     }
 
-    @objc func toggleTestPanel() {
-        if let panel = testPanel {
-            panel.orderOut(nil)
-            panel.close()
-            testPanel = nil
-            Log.app.info("test panel hidden")
-            return
-        }
-        let size = NSSize(width: 520, height: 160)
-        let frame = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        let rect = NSRect(
-            x: frame.midX - size.width / 2,
-            y: frame.maxY - size.height - 40,
-            width: size.width,
-            height: size.height
-        )
-        let panel = OverlayPanel(contentRect: rect)
-        let label = NSTextField(labelWithString: "GLASS TEST")
-        label.font = .systemFont(ofSize: 56, weight: .heavy)
-        label.textColor = .systemRed
-        label.alignment = .center
-        label.frame = NSRect(x: 0, y: (size.height - 70) / 2, width: size.width, height: 70)
-        label.autoresizingMask = [.width, .minYMargin, .maxYMargin]
-        panel.contentView?.addSubview(label)
-        panel.isReleasedWhenClosed = false
-        panel.orderFrontRegardless()
-        testPanel = panel
-        Log.app.info("test panel shown")
+    @objc private func toggleOverlay() {
+        overlay.toggle()
+    }
+
+    @objc private func newSession() {
+        coordinator.newSession()
+        Log.app.info("new session")
     }
 
     // MARK: Audio probe

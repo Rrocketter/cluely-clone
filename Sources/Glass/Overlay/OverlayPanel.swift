@@ -5,6 +5,9 @@ final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Called when Escape reaches the panel (not consumed by a focused control).
+    var onCancel: (() -> Void)?
+
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
@@ -31,5 +34,9 @@ final class OverlayPanel: NSPanel {
         effect.layer?.cornerRadius = 14
         effect.layer?.masksToBounds = true
         contentView = effect
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel?()
     }
 }
