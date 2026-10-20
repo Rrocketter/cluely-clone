@@ -73,7 +73,7 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (n) ⌘⇧←/→ in TextEdit still select text (not hijacked by Glass).
   Result:
-- [ ] (o) ⌘⇧S shows the overlay with a "Screenshot ask arrives in the next update" card; ⌘⇧Return shows "Live listening isn't built yet".
+- [ ] (o) ⌘⇧S shows the overlay (see Task 12 for the ask flow); ⌘⇧Return shows "Live listening isn't built yet".
   Result:
 - [ ] (p) If another app owns a combo, launch shows a "Some shortcuts aren't available" card naming the action and shortcut. No Accessibility prompt appears for hotkeys.
   Result:

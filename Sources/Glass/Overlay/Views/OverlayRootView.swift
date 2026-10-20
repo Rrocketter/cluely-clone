@@ -73,6 +73,7 @@ struct OverlayRootView: View {
     }
 
     private var statusColor: Color {
+        if model.capturing { return .blue }
         if model.card != nil { return .orange }
         switch coordinator.state {
         case .idle: return .gray
@@ -83,7 +84,8 @@ struct OverlayRootView: View {
     }
 
     private var statusHelp: String {
-        switch coordinator.state {
+        if model.capturing { return "Capturing…" }
+        return switch coordinator.state {
         case .idle: "Idle"
         case .streaming: "Answering…"
         case .done: "Done"

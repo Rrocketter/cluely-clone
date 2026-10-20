@@ -22,9 +22,9 @@ final class ScreenshotService {
             return (id, Int(screen.frame.width * scale), Int(screen.frame.height * scale))
         }
 
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-            throw ScreenshotError(message: "No capturable display found.")
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw ScreenshotError(message: "Couldn't match the display under the overlay to a capturable display.")
         }
         let pid = ProcessInfo.processInfo.processIdentifier
         let ours = content.applications.filter { $0.processID == pid }

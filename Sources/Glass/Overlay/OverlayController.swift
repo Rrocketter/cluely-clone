@@ -16,6 +16,7 @@ struct StatusCard {
 final class OverlayModel {
     var question = ""
     var card: StatusCard?
+    var capturing = false
     var moreExpanded = false
     /// Bumped to ask the view to focus the question field.
     var focusToken = 0
@@ -138,6 +139,12 @@ final class OverlayController {
         guard !q.isEmpty else { return nil }
         model.question = ""
         return q
+    }
+
+    /// Shows a lightweight "capturing" state (status dot) and clears any card while true.
+    func setCapturing(_ on: Bool) {
+        if on { model.card = nil }
+        model.capturing = on
     }
 
     func showCard(_ card: StatusCard, focus: Bool = false) {
