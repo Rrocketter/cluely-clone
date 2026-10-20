@@ -16,6 +16,7 @@ build:
 	codesign --force --sign "$(SIGN_IDENTITY)" --entitlements Resources/Glass.entitlements $(APP)
 
 run: build
+	-pkill -x Glass && sleep 0.5
 	open $(APP) --args $(ARGS)
 
 test:
