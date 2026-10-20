@@ -27,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             let overlay = OverlayController(settingsStore: store, coordinator: coordinator)
             overlay.onSubmitQuestion = { [weak self] text in
-                self?.askAboutScreen(question: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text)
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                self?.askAboutScreen(question: trimmed.isEmpty ? nil : trimmed)
             }
             settingsStore = store
             permissions = PermissionsCoordinator()
