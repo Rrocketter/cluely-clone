@@ -35,6 +35,37 @@ struct AnswerView: View {
     }
 }
 
+/// A superseded answer's partial text: dimmed, collapsed to one line with a disclosure.
+struct InterruptedAnswerView: View {
+    var text: String
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                    Badge(text: "interrupted", color: .orange)
+                    if !expanded {
+                        Text(text.split(whereSeparator: \.isNewline).joined(separator: " "))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(expanded ? "Collapse" : "Show the interrupted answer")
+            if expanded {
+                MarkdownView(blocks: parseMarkdown(text))
+                    .textSelection(.enabled)
+            }
+        }
+        .opacity(0.55)
+    }
+}
+
 struct Badge: View {
     var text: String
     var color: Color

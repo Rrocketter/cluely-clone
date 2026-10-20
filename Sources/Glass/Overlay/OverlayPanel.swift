@@ -21,6 +21,7 @@ final class OverlayPanel: NSPanel {
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         hidesOnDeactivate = false
+        canHide = false // survives NSApp.hide when Settings closes
         isMovableByWindowBackground = true
         isOpaque = false
         backgroundColor = .clear

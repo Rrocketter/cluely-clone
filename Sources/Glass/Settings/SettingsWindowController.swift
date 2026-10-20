@@ -136,9 +136,17 @@ final class SettingsModel {
             case .failure(let e):
                 inputErrors[action] = e.message
             case .success(let bindings):
+                let previous = store.load().hotkeys
                 inputErrors[action] = nil
                 update { $0.hotkeys = bindings }
                 stopRecording()
+                // Don't lose a working binding to one the system refuses: put the old combo back.
+                if let error = registrationErrors[action] {
+                    update { $0.hotkeys = previous }
+                    reapplyHotkeys()
+                    registrationErrors[action] = "\(error) Kept \(previous.map[action]?.display ?? "the previous shortcut")."
+                    Log.app.error("hotkey rebind failed for \(action.displayName, privacy: .public); restored previous")
+                }
             }
         }
         return true
@@ -165,7 +173,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "Quit Glass", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: "Quit Glass", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")) // no ⌘Q: it would quit Glass when the user means the frontmost app
         appItem.submenu = appMenu
         main.addItem(appItem)
 
@@ -193,6 +201,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private let model: SettingsModel
     private var window: NSWindow?
+    /// The app that was frontmost when Settings opened; re-activated when it closes.
+    private var previousApp: NSRunningApplication?
 
     init(store: SettingsStore, keychain: Keychain,
          applyHotkeys: @escaping () -> [HotkeyAction: OSStatus],
@@ -206,6 +216,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.refresh()
         let window = self.window ?? makeWindow()
         self.window = window
+        if let front = NSWorkspace.shared.frontmostApplication, front != .current {
+            previousApp = front
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
@@ -227,6 +240,22 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         model.stopRecording()
         NSApp.setActivationPolicy(.accessory)
+        let previous = previousApp
+        previousApp = nil
+        // After the close completes: hand activation back so Glass (and the overlay panel) isn't
+        // left active/key and typing goes back to where the user was.
+        DispatchQueue.main.async {
+            if let previous, !previous.isTerminated {
+                NSApp.yieldActivation(to: previous)
+                previous.activate()
+            } else {
+                NSApp.hide(nil)
+            }
+        }
         Log.app.info("settings closed")
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        model.stopRecording() // a recording left open keeps the global hotkeys paused
     }
 }

@@ -142,12 +142,19 @@ final class OverlayController {
     /// Center of the panel in screen coordinates.
     var panelCenter: CGPoint { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
 
-    /// The trimmed field text if non-empty (clearing the field), else nil.
-    func takeQuestion() -> String? {
+    /// True while the overlay panel is the key window (the user is typing in it).
+    var isKey: Bool { panel.isKeyWindow }
+
+    /// The trimmed field text if non-empty, else nil. The field keeps it until `consumeQuestion`.
+    func pendingQuestion() -> String? {
         let q = model.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return nil }
+        return q.isEmpty ? nil : q
+    }
+
+    /// Clears the field once `question` is actually sent (unless the user has since typed something else).
+    func consumeQuestion(_ question: String?) {
+        guard let question, pendingQuestion() == question else { return }
         model.question = ""
-        return q
     }
 
     /// Shows a lightweight "capturing" state (status dot) and clears any card while true.

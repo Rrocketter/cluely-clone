@@ -77,18 +77,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .moveUp: overlay.nudge(dx: 0, dy: 1)
             case .moveDown: overlay.nudge(dx: 0, dy: -1)
             case .screenshot:
-                overlay.show(focus: true)
-                self.askAboutScreen(question: overlay.takeQuestion())
+                // Only take the field's text when the user is typing in the overlay; never take focus.
+                let question = overlay.isKey ? overlay.pendingQuestion() : nil
+                overlay.show()
+                self.askAboutScreen(question: question)
             case .say:
                 Log.app.info("say hotkey (not built yet)")
-                overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."), focus: true)
+                overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."))
             }
         }
     }
 
     /// Shared by the screenshot hotkey and the field's Return: key check, permission check,
-    /// capture, then ask. Every failure shows a card. A newer press cancels an in-flight capture
-    /// and inherits its question when it has none of its own.
+    /// capture, then ask. Every failure shows a card (without taking focus) and leaves the typed
+    /// question in the field. A newer press cancels an in-flight capture and inherits its
+    /// question when it has none of its own.
     @MainActor
     private func askAboutScreen(question: String?) {
         guard let overlay, let coordinator, let permissions else { return }
@@ -100,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
         guard let key, !key.isEmpty else {
             overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key.",
-                actionTitle: "Open Settings", action: { [weak self] in self?.settingsWindow?.show() }), focus: true)
+                actionTitle: "Open Settings", action: { [weak self] in self?.settingsWindow?.show() }))
             return
         }
         guard permissions.screenRecordingGranted() else {
@@ -126,9 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 guard let content = PromptBuilder.userContent(kind: .screen(question: question), screenshot: jpeg, transcript: "") else {
                     Log.app.error("no content to ask")
-                    overlay.showCard(StatusCard(title: "Nothing to ask", message: "Glass couldn't build a request from the screenshot."), focus: true)
+                    overlay.showCard(StatusCard(title: "Nothing to ask", message: "Glass couldn't build a request from the screenshot."))
                     return
                 }
+                overlay.consumeQuestion(question)
                 coordinator.ask(content)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -139,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 Log.app.error("screenshot failed: \(error.localizedDescription, privacy: .public)")
-                overlay.showCard(StatusCard(title: "Screenshot failed", message: error.localizedDescription), focus: true)
+                overlay.showCard(StatusCard(title: "Screenshot failed", message: error.localizedDescription))
             }
         }
     }
@@ -156,6 +160,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             message: "Glass needs Screen Recording to see your screen. After enabling it, quit and reopen Glass.",
             actionTitle: "Open System Settings",
             action: { [permissions] in permissions.openSystemSettings(.screenRecording) }
-        ), focus: true)
+        ))
     }
 }

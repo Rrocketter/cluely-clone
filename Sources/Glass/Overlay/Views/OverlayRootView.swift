@@ -52,9 +52,8 @@ struct OverlayRootView: View {
                 .focused($fieldFocused)
                 .onChange(of: model.focusToken) { _, _ in fieldFocused = true }
                 .onSubmit {
-                    let text = model.question
-                    model.question = ""
-                    model.onSubmit?(text)
+                    // The field is cleared only once the ask is sent (failure cards keep the text).
+                    model.onSubmit?(model.question)
                 }
                 .onExitCommand { model.onCancel?() }
             Toggle(isOn: .constant(false)) {
@@ -101,6 +100,9 @@ struct OverlayRootView: View {
             if let card = model.card {
                 StatusCardView(card: card, onDismiss: { model.card = nil })
             }
+            if let partial = coordinator.interruptedText {
+                InterruptedAnswerView(text: partial).id(partial)
+            }
             switch coordinator.state {
             case .idle:
                 EmptyView()
@@ -108,15 +110,17 @@ struct OverlayRootView: View {
                 AnswerView(text: text, auto: auto, interrupted: false, streaming: true, moreExpanded: $model.moreExpanded)
             case .done(let text, let auto):
                 AnswerView(text: text, auto: auto, interrupted: false, streaming: false, moreExpanded: $model.moreExpanded)
-            case .interrupted(let text):
+            case .interrupted(let text) where coordinator.interruptedText != text:
                 AnswerView(text: text, auto: false, interrupted: true, streaming: false, moreExpanded: $model.moreExpanded)
+            case .interrupted:
+                EmptyView() // already shown above as the interrupted partial
             case .failed(let message):
                 let needsKey = message.localizedCaseInsensitiveContains("API key")
                 StatusCardView(card: StatusCard(
                     title: "Request failed", message: message,
                     actionTitle: needsKey ? "Open Settings" : nil,
                     action: needsKey ? { model.onOpenSettings?() } : nil
-                ), onDismiss: nil)
+                ), onDismiss: { coordinator.dismissError() })
             }
             if coordinator.session.turnCount >= 20 {
                 HStack(spacing: 8) {

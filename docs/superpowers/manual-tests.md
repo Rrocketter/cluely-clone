@@ -44,15 +44,15 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (b) Click into TextEdit, then click the overlay field and type: text goes into the field, and the menu bar still says TextEdit (Glass never activates).
   Result:
-- [ ] (c) No API key: type a question + Return → panel expands with a "Request failed" card ("No API key …"), dot red.
+- [ ] (c) No API key: type a question + Return → panel expands with an "API key needed" card and an "Open Settings" button, dot orange; the typed question stays in the field.
   Result:
-- [ ] (d) With an API key: ask "Write two-sum in Swift with a short explanation" → panel expands with animation (max 600 pt, then scrolls), dot blue while streaming then green; headings/bullets render; inline `code`/**bold** render.
+- [ ] (d) With an API key and Screen Recording granted: type "Write two-sum in Swift with a short explanation" + Return (sent with a screenshot) → the field clears, panel expands with animation (max 600 pt, then scrolls), dot blue while streaming then green; headings/bullets render; inline `code`/**bold** render.
   Result:
 - [ ] (e) Content after the first `---` is hidden behind "More ▾"; clicking it reveals the detail ("Less ▴" collapses again). A new ask starts collapsed.
   Result:
 - [ ] (f) Code block: monospaced, keywords/strings/comments/numbers coloured, language label; "Copy" puts the exact code on the clipboard (paste in TextEdit) and shows "Copied" briefly.
   Result:
-- [ ] (g) Ask again while an answer is streaming → the new answer replaces it; if you catch the old state, it shows an "interrupted" badge. ("auto" badge arrives with M3 auto mode.)
+- [ ] (g) Ask again while an answer is streaming → the old partial stays above the new answer, dimmed and collapsed to one line with an "interrupted" badge; its disclosure chevron expands/collapses the full partial. It disappears when the new answer finishes, and on "New session". ("auto" badge arrives with M3 auto mode.)
   Result:
 - [ ] (h) Opacity: the panel is slightly translucent (settings default overlayOpacity 0.92; window alpha 0.92 in the window list). (Settings UI for it arrives in Task 13.)
   Result:
@@ -73,14 +73,14 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (n) ⌘⇧←/→ in TextEdit still select text (not hijacked by Glass).
   Result:
-- [ ] (o) ⌘⇧S shows the overlay (see Task 12 for the ask flow); ⌘⇧Return shows "Live listening isn't built yet".
+- [ ] (o) ⌘⇧S shows the overlay (see Task 12 for the ask flow); ⌘⇧Return shows "Live listening isn't built yet". After ⌘⇧S (and ⌘⇧Return) while typing in TextEdit, typing still goes to TextEdit and the menu bar still says TextEdit.
   Result:
 - [ ] (p) If another app owns a combo, launch shows a "Some shortcuts aren't available" card naming the action and shortcut. No Accessibility prompt appears for hotkeys.
   Result:
 
 ### Task 12: Screenshot ask-about-screen
 
-- [ ] (r) With an API key set (after Task 13), open a LeetCode problem and press ⌘⇧S: a worked solution streams in within a few seconds. Typing a question first then ⌘⇧S (or Return in the field) sends it with the screenshot.
+- [ ] (r) With an API key set (after Task 13), open a LeetCode problem and press ⌘⇧S: a worked solution streams in within a few seconds. After ⌘⇧S, typing still goes to TextEdit (the overlay never takes focus). Typing a question in the overlay field first then ⌘⇧S (or Return in the field) sends it with the screenshot.
   Result:
 - [ ] (s) `make run ARGS="--debug-save-shot"`, press ⌘⇧S, then inspect `/tmp/glass-shot.jpg`: the Glass overlay is absent; longest side <= 1568 px (log shows size and byte count).
   Result:
@@ -88,16 +88,20 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (u) Screen Recording revoked for Glass: ⌘⇧S shows "Screen Recording needed" with an "Open System Settings" button that opens the Screen Recording pane.
   Result:
+- [ ] (u2) A "Request failed" card (e.g. 401 invalid key, or offline) has an × button: it collapses the panel to the bar; the next ask still continues the same session (earlier turns are remembered).
+  Result:
 
 ### Task 13: Settings window
 
 - [ ] (v) Menu "Settings…" (or ⌘, with the menu open) opens a window titled "Glass Settings" with General / Hotkeys / Listen tabs; closing it returns Glass to menu-bar only (no Dock icon). Reopening reuses one window.
   Result:
+- [ ] (v2) Focus TextEdit, open Settings, close it: TextEdit is active again (menu bar says TextEdit) and typing goes to TextEdit, not the overlay field. The overlay stays visible. ⌘Q while Settings is open does not quit Glass (use the status-bar menu's "Quit Glass").
+  Result:
 - [ ] (w) Change every setting (model, effort, opacity, hotkeys, transcript minutes, both toggles), quit, relaunch: all retained. Opacity slider changes the overlay live.
   Result:
 - [ ] (x) Paste an API key (with trailing newline) and press Return: "Saved ✓", then "Key stored" + "Remove key" (the key is never shown). Asks (⌘⇧S) work. "Remove key" then ⌘⇧S shows "API key needed" with an "Open Settings" button that opens the window. A 401 "Invalid API key" failure card also offers "Open Settings".
   Result:
-- [ ] (y) Hotkeys: click a row, press a new combo: toggle works immediately with the new combo and the old one no longer fires. Escape cancels. A plain key (or shift-only) shows an inline error. Reusing another action's combo shows "Already used by …" inline. A combo owned by another app shows an inline registration error. "Restore defaults" restores all.
+- [ ] (y) Hotkeys: click a row, press a new combo: toggle works immediately with the new combo and the old one no longer fires. Escape cancels. A plain key (or shift-only) shows an inline error. Reusing another action's combo shows "Already used by …" inline. A combo owned by another app shows an inline registration error. "Restore defaults" restores all. Rebinding to a combo owned by another app keeps the previous combo working and shows the inline error ("… Kept ⌘⇧…"). Start recording a row, then click another app: recording stops and the global hotkeys work again.
   Result:
 - [ ] (z) Backend "Claude CLI" is disabled (coming soon); Launch at login is disabled; empty model field reverts to claude-sonnet-5-5 on commit.
   Result:
