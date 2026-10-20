@@ -1,0 +1,34 @@
+export DEVELOPER_DIR := /Library/Developer/CommandLineTools
+
+SIGN_IDENTITY ?= -
+APP := build/Glass.app
+FW := /Library/Developer/CommandLineTools/Library/Developer/Frameworks
+TEST_FLAGS := -Xswiftc -F$(FW) -Xlinker -F$(FW) -Xlinker -rpath -Xlinker $(FW)
+
+.PHONY: build run test clean install logs
+
+build:
+	swift build -c debug --product Glass
+	rm -rf $(APP)
+	mkdir -p $(APP)/Contents/MacOS
+	cp "$$(swift build -c debug --show-bin-path)/Glass" $(APP)/Contents/MacOS/Glass
+	cp Resources/Info.plist $(APP)/Contents/Info.plist
+	codesign --force --sign "$(SIGN_IDENTITY)" --entitlements Resources/Glass.entitlements $(APP)
+
+run: build
+	open $(APP)
+
+test:
+	swift test $(TEST_FLAGS)
+
+clean:
+	swift package clean
+	rm -rf build
+
+install: build
+	mkdir -p $$HOME/Applications
+	rm -rf $$HOME/Applications/Glass.app
+	cp -R $(APP) $$HOME/Applications/Glass.app
+
+logs:
+	log stream --predicate 'subsystem == "com.rrocketter.glass"' --level debug
