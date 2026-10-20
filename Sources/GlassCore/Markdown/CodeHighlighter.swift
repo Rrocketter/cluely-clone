@@ -6,6 +6,7 @@ private struct Syntax {
     var keywords: Set<String>
     var slashComments: Bool
     var hashComments: Bool
+    var singleQuotes = true
 }
 
 private func words(_ s: String) -> Set<String> { Set(s.split(separator: " ").map(String.init)) }
@@ -13,7 +14,7 @@ private func words(_ s: String) -> Set<String> { Set(s.split(separator: " ").map
 private func syntax(for language: String?) -> Syntax {
     switch language?.lowercased() {
     case "swift":
-        return Syntax(keywords: words("let var func class struct enum protocol extension import return if else guard switch case default for while in do try catch throw throws async await actor init self super nil true false static private public internal final override where as is"), slashComments: true, hashComments: false)
+        return Syntax(keywords: words("let var func class struct enum protocol extension import return if else guard switch case default for while in do try catch throw throws async await actor init self super nil true false static private public internal final override where as is"), slashComments: true, hashComments: false, singleQuotes: false)
     case "py", "python":
         return Syntax(keywords: words("def class import from return if elif else for while in not and or is None True False try except finally raise with as lambda pass break continue yield global async await"), slashComments: false, hashComments: true)
     case "js", "javascript", "ts", "typescript":
@@ -26,8 +27,8 @@ private func syntax(for language: String?) -> Syntax {
         return Syntax(keywords: words("func package import var const type struct interface map chan return if else for range switch case default break continue go defer select fallthrough nil true false"), slashComments: true, hashComments: false)
     default:
         // Unknown/nil language: no keywords; strings, numbers, and BOTH `//` and `#`
-        // line comments (plus `/* */`) are marked.
-        return Syntax(keywords: [], slashComments: true, hashComments: true)
+        // line comments (plus `/* */`) are marked. `'` is not a delimiter (prose apostrophes).
+        return Syntax(keywords: [], slashComments: true, hashComments: true, singleQuotes: false)
     }
 }
 
@@ -44,7 +45,7 @@ public func highlight(_ code: String, language: String?) -> [(range: Range<Strin
         let rest = code[i...]
 
         if syn.slashComments && rest.hasPrefix("//") || syn.hashComments && c == "#" {
-            let end = code[i...].firstIndex(of: "\n") ?? code.endIndex
+            let end = code[i...].firstIndex(where: \.isNewline) ?? code.endIndex
             out.append((i..<end, .comment))
             i = end
         } else if syn.slashComments && rest.hasPrefix("/*") {
@@ -52,10 +53,11 @@ public func highlight(_ code: String, language: String?) -> [(range: Range<Strin
             let end = code[body...].range(of: "*/")?.upperBound ?? code.endIndex
             out.append((i..<end, .comment))
             i = end
-        } else if c == "\"" || c == "'" {
+        } else if c == "\"" || (c == "'" && syn.singleQuotes) {
             var j = code.index(after: i)
-            while j < code.endIndex, code[j] != c, code[j] != "\n" {
-                if code[j] == "\\", code.index(after: j) < code.endIndex, code[code.index(after: j)] != "\n" {
+            // Character.isNewline also covers "\r\n" (a single Character).
+            while j < code.endIndex, code[j] != c, !code[j].isNewline {
+                if code[j] == "\\", code.index(after: j) < code.endIndex, !code[code.index(after: j)].isNewline {
                     j = code.index(after: j)
                 }
                 j = code.index(after: j)

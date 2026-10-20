@@ -23,7 +23,7 @@ public func parseMarkdown(_ s: String) -> [MDBlock] {
         if !numbered.isEmpty { blocks.append(.numbered(numbered)); numbered = [] }
     }
 
-    var lines = s.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    var lines = s.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     if lines.last == "" { lines.removeLast() }
 
     var i = 0
@@ -44,7 +44,8 @@ public func parseMarkdown(_ s: String) -> [MDBlock] {
             }
             blocks.append(.code(language: lang.isEmpty ? nil : lang, code: code.joined(separator: "\n")))
         } else if trimmed.isEmpty {
-            flush()
+            // Lists stay open across blank lines; the next non-item line closes them.
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
         } else if trimmed == "---" || trimmed == "***" || trimmed == "___" {
             flush()
             blocks.append(.rule)
