@@ -12,7 +12,7 @@ final class MenuBarController {
         )
 
         let menu = NSMenu()
-        let title = NSMenuItem(title: "Glass \(GlassCore.version)", action: nil, keyEquivalent: "")
+        let title = NSMenuItem(title: "Glass \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
