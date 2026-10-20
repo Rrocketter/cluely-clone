@@ -6,6 +6,8 @@ struct OverlayRootView: View {
     @Bindable var model: OverlayModel
     var coordinator: AskCoordinator
 
+    private static let bottomID = "overlay-bottom"
+
     private var isExpanded: Bool { coordinator.state != .idle || model.card != nil }
 
     var body: some View {
@@ -13,14 +15,23 @@ struct OverlayRootView: View {
             bar
             if isExpanded {
                 Divider()
-                ScrollView(.vertical) {
-                    content
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.contentHeight = $0 }
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        VStack(spacing: 0) {
+                            content
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.contentHeight = $0 }
+                            Color.clear.frame(height: 0).id(Self.bottomID)
+                        }
+                    }
+                    .scrollIndicators(.automatic)
+                    // Follow the stream once it outgrows the 600 pt cap.
+                    .onChange(of: coordinator.state) { _, state in
+                        if case .streaming = state { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    }
                 }
-                .scrollIndicators(.automatic)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -31,7 +42,7 @@ struct OverlayRootView: View {
 
     private var bar: some View {
         HStack(spacing: 10) {
-            DragHandle(onDragEnded: { model.onDragEnded?() })
+            DragHandle()
                 .frame(width: 14, height: 28)
                 .help("Drag to move")
             TextField("Ask about your screen…", text: $model.question)
@@ -102,7 +113,7 @@ struct OverlayRootView: View {
                     Text("Long session — start fresh?")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Button("New session") { coordinator.newSession() }
+                    Button("New session") { model.onNewSession?() }
                         .controlSize(.small)
                 }
             }
@@ -110,12 +121,9 @@ struct OverlayRootView: View {
     }
 }
 
-/// A grip that moves the window. `performDrag` runs until mouse-up, then reports the move.
+/// A grip that moves the window (the controller picks the move up via didMoveNotification).
 private struct DragHandle: NSViewRepresentable {
-    var onDragEnded: () -> Void
-
     final class HandleView: NSView {
-        var onDragEnded: (() -> Void)?
         override func draw(_ dirtyRect: NSRect) {
             NSColor.secondaryLabelColor.setFill()
             for row in 0..<3 {
@@ -127,18 +135,11 @@ private struct DragHandle: NSViewRepresentable {
         }
         override func mouseDown(with event: NSEvent) {
             window?.performDrag(with: event)
-            onDragEnded?()
         }
         override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     }
 
-    func makeNSView(context: Context) -> HandleView {
-        let v = HandleView()
-        v.onDragEnded = onDragEnded
-        return v
-    }
+    func makeNSView(context: Context) -> HandleView { HandleView() }
 
-    func updateNSView(_ nsView: HandleView, context: Context) {
-        nsView.onDragEnded = onDragEnded
-    }
+    func updateNSView(_ nsView: HandleView, context: Context) {}
 }

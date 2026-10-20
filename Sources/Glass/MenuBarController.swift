@@ -5,7 +5,6 @@ import GlassCore
 final class MenuBarController {
     private let statusItem: NSStatusItem
     private let overlay: OverlayController
-    private let coordinator: AskCoordinator
     private let menu = NSMenu()
     private let titleItem: NSMenuItem
     private let permissions = PermissionsCoordinator()
@@ -13,9 +12,8 @@ final class MenuBarController {
     private var settingsPane: PrivacyPane = .screenRecording
     private var probeRunning = false
 
-    init(overlay: OverlayController, coordinator: AskCoordinator) {
+    init(overlay: OverlayController) {
         self.overlay = overlay
-        self.coordinator = coordinator
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(
             systemSymbolName: "circle.lefthalf.filled",
@@ -55,8 +53,7 @@ final class MenuBarController {
     }
 
     @objc private func newSession() {
-        coordinator.newSession()
-        Log.app.info("new session")
+        overlay.newSession()
     }
 
     // MARK: Audio probe

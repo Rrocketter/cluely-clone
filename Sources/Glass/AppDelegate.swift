@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsStore = store
             self.coordinator = coordinator
             self.overlay = overlay
-            menuBar = MenuBarController(overlay: overlay, coordinator: coordinator)
+            menuBar = MenuBarController(overlay: overlay)
 
             Log.app.info("Glass \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) launched")
             overlay.show()

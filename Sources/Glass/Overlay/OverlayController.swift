@@ -22,7 +22,7 @@ final class OverlayModel {
 
     @ObservationIgnored var onSubmit: ((String) -> Void)?
     @ObservationIgnored var onCancel: (() -> Void)?
-    @ObservationIgnored var onDragEnded: (() -> Void)?
+    @ObservationIgnored var onNewSession: (() -> Void)?
 }
 
 @MainActor
@@ -30,6 +30,8 @@ final class OverlayController {
     static let compactSize = NSSize(width: 520, height: 56)
     static let maxHeight: CGFloat = 600
     static let nudgeStep: CGFloat = 40
+    /// Layout passes within this window after an expand/collapse transition are animated.
+    private static let transitionWindow: TimeInterval = 0.3
 
     var onSubmitQuestion: ((String) -> Void)?
 
@@ -41,6 +43,16 @@ final class OverlayController {
     private var anchor: NSRect
     private var saveTask: Task<Void, Never>?
     private var wasStreaming = false
+    private var observers: [NSObjectProtocol] = []
+
+    // Programmatic-move tracking: moves while a frame change of ours is in flight
+    // (or landing exactly on the frame we set) are not user drags.
+    private var pendingFrameChanges = 0
+    private var lastSetFrame: NSRect = .zero
+
+    // Expand/collapse transition tracking (animate only those, not streaming growth).
+    private var lastShape: (expanded: Bool, more: Bool, card: Bool) = (false, false, false)
+    private var animateUntil: Date = .distantPast
 
     init(settingsStore: SettingsStore, coordinator: AskCoordinator) {
         self.settingsStore = settingsStore
@@ -50,6 +62,7 @@ final class OverlayController {
         panel = OverlayPanel(contentRect: anchor)
         panel.isReleasedWhenClosed = false
         panel.alphaValue = CGFloat(settings.overlayOpacity)
+        lastSetFrame = panel.frame
 
         let host = NSHostingView(rootView: OverlayRootView(model: model, coordinator: coordinator))
         // The controller sizes the panel; the hosting view must not impose its own size on it.
@@ -60,8 +73,16 @@ final class OverlayController {
 
         model.onSubmit = { [weak self] text in self?.submit(text) }
         model.onCancel = { [weak self] in self?.hide() }
-        model.onDragEnded = { [weak self] in self?.userMovedPanel() }
+        model.onNewSession = { [weak self] in self?.newSession() }
         panel.onCancel = { [weak self] in self?.hide() }
+
+        let nc = NotificationCenter.default
+        observers.append(nc.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.panelDidMove() }
+        })
+        observers.append(nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.screensChanged() }
+        })
         observeLayout()
     }
 
@@ -89,7 +110,7 @@ final class OverlayController {
         func step(_ v: CGFloat) -> CGFloat { v == 0 ? 0 : (v > 0 ? Self.nudgeStep : -Self.nudgeStep) }
         anchor.origin.x += step(dx)
         anchor.origin.y += step(dy)
-        anchor = clampedFrame(anchor, visibleFrames: NSScreen.screens.map(\.visibleFrame))
+        anchor = Self.clamped(anchor)
         applyLayout(animate: true)
         scheduleSave()
     }
@@ -98,6 +119,14 @@ final class OverlayController {
         model.card = card
         Log.overlay.info("card: \(card.title, privacy: .public)")
         if !panel.isVisible { show() }
+    }
+
+    /// Fresh session; also clears any card so the panel collapses to the bar.
+    func newSession() {
+        model.card = nil
+        model.moreExpanded = false
+        coordinator.newSession()
+        Log.app.info("new session")
     }
 
     // MARK: Submit
@@ -115,11 +144,12 @@ final class OverlayController {
         withObservationTracking {
             _ = self.targetHeight()
             _ = self.coordinator.state
+            _ = self.model.moreExpanded
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 self.resetMoreOnNewAnswer()
-                self.applyLayout(animate: true)
+                self.applyLayout(animate: self.isTransition())
                 self.observeLayout()
             }
         }
@@ -130,6 +160,20 @@ final class OverlayController {
         if case .streaming = coordinator.state { streaming = true } else { streaming = false }
         if streaming && !wasStreaming { model.moreExpanded = false }
         wasStreaming = streaming
+    }
+
+    /// True on expand/collapse, More toggle, or card show/hide — and for the layout passes
+    /// shortly after (content height settles a pass later) unless streaming. Streaming growth
+    /// is not animated.
+    private func isTransition() -> Bool {
+        let shape = (expanded: isExpanded, more: model.moreExpanded, card: model.card != nil)
+        if shape != lastShape {
+            lastShape = shape
+            animateUntil = Date().addingTimeInterval(Self.transitionWindow)
+            return true
+        }
+        if case .streaming = coordinator.state { return false }
+        return Date() < animateUntil
     }
 
     private var isExpanded: Bool {
@@ -145,19 +189,40 @@ final class OverlayController {
 
     private func applyLayout(animate: Bool) {
         let h = targetHeight()
-        var frame = NSRect(x: anchor.minX, y: anchor.maxY - h, width: anchor.width, height: h)
-        frame = clampedFrame(frame, visibleFrames: NSScreen.screens.map(\.visibleFrame))
-        guard frame != panel.frame else { return }
-        Log.overlay.debug("overlay frame -> \(NSStringFromRect(frame), privacy: .public)")
-        if animate && panel.isVisible {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.18
-                ctx.allowsImplicitAnimation = true
-                panel.animator().setFrame(frame, display: true)
-            }
-        } else {
-            panel.setFrame(frame, display: true)
+        let frame = Self.clamped(NSRect(x: anchor.minX, y: anchor.maxY - h, width: anchor.width, height: h))
+        // Compare against our last target, not panel.frame (which is mid-animation while one runs).
+        guard frame != lastSetFrame else { return }
+        lastSetFrame = frame
+        pendingFrameChanges += 1
+        // Always go through the animator so a zero-duration change supersedes one in flight.
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = (animate && panel.isVisible) ? 0.18 : 0
+            ctx.allowsImplicitAnimation = animate
+            panel.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated { self?.pendingFrameChanges -= 1 }
         }
+    }
+
+    // MARK: Moves and screens
+
+    private func panelDidMove() {
+        guard pendingFrameChanges == 0, panel.frame.origin != lastSetFrame.origin else { return }
+        // A drag (grip or window background): take the new position as the anchor.
+        let f = panel.frame
+        anchor = Self.clamped(NSRect(x: f.minX, y: f.maxY - Self.compactSize.height,
+                                     width: Self.compactSize.width, height: Self.compactSize.height))
+        lastSetFrame = f
+        scheduleSave()
+    }
+
+    private func screensChanged() {
+        anchor = Self.clamped(anchor)
+        applyLayout(animate: false)
+    }
+
+    private static func clamped(_ r: NSRect) -> NSRect {
+        clampedFrame(r, visibleFrames: NSScreen.screens.map(\.visibleFrame))
     }
 
     // MARK: Frame persistence
@@ -171,13 +236,7 @@ final class OverlayController {
             let vf = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
             rect = NSRect(x: vf.midX - size.width / 2, y: vf.maxY - size.height - 12, width: size.width, height: size.height)
         }
-        return clampedFrame(rect, visibleFrames: NSScreen.screens.map(\.visibleFrame))
-    }
-
-    private func userMovedPanel() {
-        let f = panel.frame
-        anchor = NSRect(x: f.minX, y: f.maxY - Self.compactSize.height, width: Self.compactSize.width, height: Self.compactSize.height)
-        scheduleSave()
+        return clamped(rect)
     }
 
     private func scheduleSave() {
