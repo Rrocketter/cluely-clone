@@ -64,3 +64,16 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (l) Screen recording / `screencapture -x` still excludes the panel (sharingType .none unchanged).
   Result:
+
+### Task 11: Global hotkeys
+
+- [ ] (l) Focus TextEdit, press ⌘⇧Space: overlay appears, the menu bar still says TextEdit, and you can type into the overlay field immediately. Press ⌘⇧Space again: overlay hides and typing goes back to TextEdit. Menu "Show/Hide Glass" behaves the same.
+  Result:
+- [ ] (m) ⌃⌥←/→/↑/↓ move the panel by 40 pt steps (also from another focused app); position persists after relaunch.
+  Result:
+- [ ] (n) ⌘⇧←/→ in TextEdit still select text (not hijacked by Glass).
+  Result:
+- [ ] (o) ⌘⇧S shows the overlay with a "Screenshot ask arrives in the next update" card; ⌘⇧Return shows "Live listening isn't built yet".
+  Result:
+- [ ] (p) If another app owns a combo, launch shows a "Some shortcuts aren't available" card naming the action and shortcut. No Accessibility prompt appears for hotkeys.
+  Result:

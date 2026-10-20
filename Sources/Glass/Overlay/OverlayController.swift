@@ -17,6 +17,8 @@ final class OverlayModel {
     var question = ""
     var card: StatusCard?
     var moreExpanded = false
+    /// Bumped to ask the view to focus the question field.
+    var focusToken = 0
     /// Natural height of the expanded area's content, reported by the view.
     var contentHeight: CGFloat = 0
 
@@ -95,7 +97,9 @@ final class OverlayController {
     func show() {
         panel.alphaValue = CGFloat(settingsStore.load().overlayOpacity)
         applyLayout(animate: false)
-        panel.orderFrontRegardless()
+        // Key without activating Glass (nonactivating panel): the frontmost app stays frontmost.
+        panel.makeKeyAndOrderFront(nil)
+        model.focusToken += 1
         Log.overlay.info("overlay shown")
     }
 

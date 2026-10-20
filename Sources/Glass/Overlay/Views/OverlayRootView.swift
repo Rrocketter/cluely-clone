@@ -5,6 +5,7 @@ import GlassCore
 struct OverlayRootView: View {
     @Bindable var model: OverlayModel
     var coordinator: AskCoordinator
+    @FocusState private var fieldFocused: Bool
 
     private static let bottomID = "overlay-bottom"
 
@@ -48,6 +49,8 @@ struct OverlayRootView: View {
             TextField("Ask about your screen…", text: $model.question)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
+                .focused($fieldFocused)
+                .onChange(of: model.focusToken) { _, _ in fieldFocused = true }
                 .onSubmit {
                     let text = model.question
                     model.question = ""

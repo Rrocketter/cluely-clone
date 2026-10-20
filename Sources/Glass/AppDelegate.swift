@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import GlassCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -6,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsStore: SettingsStore?
     private var coordinator: AskCoordinator?
     private var overlay: OverlayController?
+    private var hotkeys: HotkeyCenter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
@@ -30,6 +32,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             Log.app.info("Glass \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) launched")
             overlay.show()
+
+            let bindings = store.load().hotkeys
+            let center = HotkeyCenter()
+            hotkeys = center
+            let failures = center.register(bindings) { [weak overlay] action in
+                guard let overlay else { return }
+                switch action {
+                case .toggle: overlay.toggle()
+                case .moveLeft: overlay.nudge(dx: -1, dy: 0)
+                case .moveRight: overlay.nudge(dx: 1, dy: 0)
+                case .moveUp: overlay.nudge(dx: 0, dy: 1)
+                case .moveDown: overlay.nudge(dx: 0, dy: -1)
+                case .screenshot:
+                    Log.app.info("screenshot hotkey (not built yet)")
+                    overlay.showCard(StatusCard(title: "Screenshot", message: "Screenshot ask arrives in the next update."))
+                case .say:
+                    Log.app.info("say hotkey (not built yet)")
+                    overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."))
+                }
+            }
+            if !failures.isEmpty {
+                let lines = HotkeyAction.allCases.compactMap { action -> String? in
+                    guard let status = failures[action] else { return nil }
+                    let combo = bindings.map[action]?.display ?? "?"
+                    let why = status == OSStatus(eventHotKeyExistsErr) ? "already used by another app" : "error \(status)"
+                    return "\(action.rawValue) (\(combo)): \(why)"
+                }
+                overlay.showCard(StatusCard(title: "Some shortcuts aren't available", message: lines.joined(separator: "\n")))
+            }
             if ProcessInfo.processInfo.arguments.contains("--debug-audio-probe") {
                 menuBar?.runAudioProbe()
             }
