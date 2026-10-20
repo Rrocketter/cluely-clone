@@ -77,3 +77,14 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (p) If another app owns a combo, launch shows a "Some shortcuts aren't available" card naming the action and shortcut. No Accessibility prompt appears for hotkeys.
   Result:
+
+### Task 12: Screenshot ask-about-screen
+
+- [ ] (r) With an API key set (after Task 13), open a LeetCode problem and press ⌘⇧S: a worked solution streams in within a few seconds. Typing a question first then ⌘⇧S (or Return in the field) sends it with the screenshot.
+  Result:
+- [ ] (s) `make run ARGS="--debug-save-shot"`, press ⌘⇧S, then inspect `/tmp/glass-shot.jpg`: the Glass overlay is absent; longest side <= 1568 px (log shows size and byte count).
+  Result:
+- [ ] (t) No API key in Keychain: ⌘⇧S shows the "API key needed" card; nothing is captured or sent.
+  Result:
+- [ ] (u) Screen Recording revoked for Glass: ⌘⇧S shows "Screen Recording needed" with an "Open System Settings" button that opens the Screen Recording pane.
+  Result:

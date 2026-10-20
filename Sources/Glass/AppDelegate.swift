@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: AskCoordinator?
     private var overlay: OverlayController?
     private var hotkeys: HotkeyCenter?
+    private let screenshots = ScreenshotService()
+    private var permissions: PermissionsCoordinator?
+    private var requestedScreenRecording = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
@@ -18,14 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 settings: { store.load() }
             )
             let overlay = OverlayController(settingsStore: store, coordinator: coordinator)
-            overlay.onSubmitQuestion = { [weak overlay, weak coordinator] text in
-                guard let content = PromptBuilder.userContent(kind: .screen(question: text), screenshot: nil, transcript: "") else {
-                    overlay?.showCard(StatusCard(title: "Nothing to ask", message: "Type a question, then press Return."))
-                    return
-                }
-                coordinator?.ask(content)
+            overlay.onSubmitQuestion = { [weak self] text in
+                self?.askAboutScreen(question: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text)
             }
             settingsStore = store
+            permissions = PermissionsCoordinator()
             self.coordinator = coordinator
             self.overlay = overlay
             menuBar = MenuBarController(overlay: overlay)
@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let bindings = store.load().hotkeys
             let center = HotkeyCenter()
             hotkeys = center
-            let failures = center.register(bindings) { [weak overlay] action in
+            let failures = center.register(bindings) { [weak self, weak overlay] action in
                 guard let overlay else { return }
                 switch action {
                 case .toggle: overlay.toggle()
@@ -45,8 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .moveUp: overlay.nudge(dx: 0, dy: 1)
                 case .moveDown: overlay.nudge(dx: 0, dy: -1)
                 case .screenshot:
-                    Log.app.info("screenshot hotkey (not built yet)")
-                    overlay.showCard(StatusCard(title: "Screenshot", message: "Screenshot ask arrives in the next update."), focus: true)
+                    overlay.show(focus: true)
+                    self?.askAboutScreen(question: overlay.takeQuestion())
                 case .say:
                     Log.app.info("say hotkey (not built yet)")
                     overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."), focus: true)
@@ -63,6 +63,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if ProcessInfo.processInfo.arguments.contains("--debug-audio-probe") {
                 menuBar?.runAudioProbe()
+            }
+        }
+    }
+
+    /// Shared by the screenshot hotkey and the field's Return: key check, permission check,
+    /// capture, then ask. Every failure shows a card.
+    @MainActor
+    private func askAboutScreen(question: String?) {
+        guard let overlay, let coordinator, let permissions else { return }
+        let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
+        guard let key, !key.isEmpty else {
+            overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key."), focus: true)
+            return
+        }
+        guard permissions.screenRecordingGranted() else {
+            if !requestedScreenRecording {
+                requestedScreenRecording = true
+                permissions.requestScreenRecording()
+            }
+            overlay.showCard(StatusCard(
+                title: "Screen Recording needed",
+                message: "Glass needs Screen Recording to see your screen. After enabling it, quit and reopen Glass.",
+                actionTitle: "Open System Settings",
+                action: { [permissions] in permissions.openSystemSettings(.screenRecording) }
+            ), focus: true)
+            return
+        }
+        let center = overlay.panelCenter
+        Task { @MainActor in
+            do {
+                let jpeg = try await screenshots.captureJPEG(displayContaining: center)
+                if ProcessInfo.processInfo.arguments.contains("--debug-save-shot") {
+                    try? jpeg.write(to: URL(fileURLWithPath: "/tmp/glass-shot.jpg"))
+                }
+                guard let content = PromptBuilder.userContent(kind: .screen(question: question), screenshot: jpeg, transcript: "") else { return }
+                coordinator.ask(content)
+            } catch {
+                Log.app.error("screenshot failed: \(error.localizedDescription, privacy: .public)")
+                overlay.showCard(StatusCard(title: "Screenshot failed", message: error.localizedDescription), focus: true)
             }
         }
     }

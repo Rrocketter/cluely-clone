@@ -129,6 +129,17 @@ final class OverlayController {
         scheduleSave()
     }
 
+    /// Center of the panel in screen coordinates.
+    var panelCenter: CGPoint { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
+
+    /// The trimmed field text if non-empty (clearing the field), else nil.
+    func takeQuestion() -> String? {
+        let q = model.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return nil }
+        model.question = ""
+        return q
+    }
+
     func showCard(_ card: StatusCard, focus: Bool = false) {
         model.card = card
         Log.overlay.info("card: \(card.title, privacy: .public)")
