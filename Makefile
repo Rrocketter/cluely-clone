@@ -1,6 +1,7 @@
 export DEVELOPER_DIR := /Library/Developer/CommandLineTools
 
-SIGN_IDENTITY ?= -
+# Local self-signed "Glass Dev" cert keeps TCC grants across rebuilds; ad hoc ("-") if absent.
+SIGN_IDENTITY ?= $(shell security find-identity -p codesigning | grep -q '"Glass Dev"' && echo "Glass Dev" || echo -)
 APP := build/Glass.app
 FW := /Library/Developer/CommandLineTools/Library/Developer/Frameworks
 TEST_FLAGS := -Xswiftc -F$(FW) -Xlinker -F$(FW) -Xlinker -rpath -Xlinker $(FW) -Xswiftc -Xfrontend -Xswiftc -disable-cross-import-overlays
