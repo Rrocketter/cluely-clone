@@ -94,6 +94,11 @@ final class OverlayController {
         if !panel.isVisible { show(focus: true) } else if panel.isKeyWindow { hide() } else { focusPanel() }
     }
 
+    /// Menu-bar toggle: opening the menu can take key from the panel, so ignore key state here.
+    func toggleVisibility() {
+        if panel.isVisible { hide() } else { show(focus: true) }
+    }
+
     private func focusPanel() {
         panel.makeKeyAndOrderFront(nil)
         model.focusToken += 1

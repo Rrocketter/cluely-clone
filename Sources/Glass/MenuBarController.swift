@@ -49,7 +49,7 @@ final class MenuBarController {
     }
 
     @objc private func toggleOverlay() {
-        overlay.toggle()
+        overlay.toggleVisibility()
     }
 
     @objc private func newSession() {
