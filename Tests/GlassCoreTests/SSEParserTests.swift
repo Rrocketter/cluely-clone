@@ -1,0 +1,86 @@
+import Testing
+import Foundation
+@testable import GlassCore
+
+func fixtureText(_ name: String, _ ext: String) throws -> String {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures"))
+    return try String(contentsOf: url, encoding: .utf8)
+}
+
+struct SSEParserTests {
+    private func run(_ fixture: String) throws -> [BackendEvent] {
+        var parser = SSEParser()
+        var events: [BackendEvent] = []
+        for line in try fixtureText(fixture, "sse").components(separatedBy: "\n") {
+            events += try parser.feed(line: line)
+        }
+        return events
+    }
+
+    @Test func textDeltasInOrderThenCompleted() throws {
+        let events = try run("text")
+        #expect(events.count == 3)
+        #expect(events[0] == .textDelta("Hello"))
+        #expect(events[1] == .textDelta(", world"))
+        guard case .completed(let msg) = events[2] else { Issue.record("no completed"); return }
+        #expect(msg.role == .assistant)
+        #expect(msg.content.count == 1)
+        guard case .raw(let block) = msg.content[0] else { Issue.record("not raw"); return }
+        #expect(block.serialized == #"{"type":"text","text":"Hello, world"}"#)
+    }
+
+    @Test func thinkingIsHiddenAndReplayedVerbatim() throws {
+        let events = try run("thinking")
+        #expect(events.first == .textDelta("Answer: 42"))
+        #expect(events.count == 2)
+        guard case .completed(let msg) = events.last else { Issue.record("no completed"); return }
+        let raws: [String] = msg.content.compactMap {
+            if case .raw(let v) = $0 { return v.serialized } else { return nil }
+        }
+        #expect(raws == [
+            #"{"type":"thinking","thinking":"Let me think about \"quotes\".","signature":"EqQBCkgIARABGAIiQ+sig=="}"#,
+            #"{"type":"redacted_thinking","data":"EmwKAhgBEgy3va3pzix/LafPsn4aDFIT2Xlxh0L5L8rLVyIwxtE3rAFBa8cr3qpPkNRj2YfWXGmKDxH4mPnZ5sQ7vB5URj"}"#,
+            #"{"type":"text","text":"Answer: 42"}"#,
+        ])
+        #expect(msg.content.count == 3)
+    }
+
+    @Test func refusalThrows() throws {
+        #expect(throws: BackendError.self) { try run("refusal") }
+        do { _ = try run("refusal"); Issue.record("expected throw") } catch let e as BackendError {
+            guard case .refused = e else { Issue.record("wrong error \(e)"); return }
+        }
+    }
+
+    @Test func errorEventThrowsStream() throws {
+        #expect(throws: BackendError.stream("Overloaded")) { try run("error") }
+    }
+
+    @Test func pingBlankAndEventLinesIgnored() throws {
+        var p = SSEParser()
+        #expect(try p.feed(line: "") == [])
+        #expect(try p.feed(line: "event: ping") == [])
+        #expect(try p.feed(line: #"data: {"type":"ping"}"#) == [])
+        #expect(try p.feed(line: ": comment") == [])
+        #expect(p.isComplete == false)
+    }
+
+    @Test func malformedDataThrowsStream() {
+        var p = SSEParser()
+        #expect(throws: BackendError.self) { try p.feed(line: "data: {not json") }
+    }
+}
+
+struct JSONValueTests {
+    @Test func roundTripsByteForByte() throws {
+        let text = try fixtureText("thinking_block", "json").trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = try JSONValue(parsing: Data(text.utf8))
+        #expect(value.serialized == text)
+    }
+
+    @Test func preservesKeyOrder() throws {
+        let v = try JSONValue(parsing: Data(#"{"b":1,"a":2}"#.utf8))
+        #expect(v.serialized == #"{"b":1,"a":2}"#)
+        #expect(v["a"] == .number(2))
+    }
+}

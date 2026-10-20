@@ -11,6 +11,6 @@ let package = Package(
             dependencies: ["GlassCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        .testTarget(name: "GlassCoreTests", dependencies: ["GlassCore"]),
+        .testTarget(name: "GlassCoreTests", dependencies: ["GlassCore"], resources: [.copy("Fixtures")]),
     ]
 )
