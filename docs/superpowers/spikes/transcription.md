@@ -2,7 +2,7 @@
 
 Task 6, M1 risk spike #3. Question: is Apple's SpeechAnalyzer + SpeechTranscriber (macOS 26) fast and accurate enough for live call transcription, or do we need whisper.cpp?
 
-**Status:** SpeechAnalyzer half done (2026-10-19). whisper.cpp half is **pending user consent** (`brew install whisper.cpp` and the `ggml-base.en.bin` download need approval first).
+**Status:** Done (2026-10-19). **Decision: SpeechAnalyzer** with `[.volatileResults, .fastResults]`. whisper.cpp (brew `whisper-cpp` arm64, `ggml-base.en.bin`) was measured with user consent and lost on accuracy and latency. It is not a product dependency.
 
 ## Setup
 
@@ -42,7 +42,7 @@ Two runs per configuration, and they agreed closely. Values are run A / run B.
 |---|---|---|---|---|---|---|
 | `[.volatileResults]` (as specified) | 4.79 % | 0.828 / 0.824 s | 2.425 / 2.424 s | **2.564 / 2.540 s** | 3.990 / 3.948 s | see below |
 | `[.volatileResults, .fastResults]` | 4.79 % | 0.113 / 0.121 s | 0.722 / 0.719 s | **1.043 / 1.060 s** | 1.130 / 1.120 s | see below |
-| whisper.cpp base.en (3 s sliding chunks) | pending user consent | pending | pending | pending | pending | pending |
+| whisper.cpp base.en (3 s fixed chunks, `whisper-cli`, Metal) | 8.90 % | n/a (no partials) | n/a | ≈ 1.75 s (avg 1.5 s chunk wait + 0.25 s inference) | ≈ 3.3 s (3 s chunk + 0.33 s) | 148 MB model download |
 
 n = 11 finals per run (one per sentence). Every final arrived during live feeding; none were forced by the finalize call.
 
@@ -94,8 +94,17 @@ Default config (`[.volatileResults]`) differs only as follows: "Cubernats", "pos
 - Recommendation going in: use SpeechAnalyzer with `reportingOptions: [.volatileResults, .fastResults]` and `attributeOptions: [.audioTimeRange]`. Final selection waits on (a) the whisper.cpp comparison (WER rule: whisper wins only if it is more than 5 points better) and (b) a real-mic recording. TTS flatters every engine.
 - No TCC prompt is needed for SpeechAnalyzer itself.
 
+## whisper.cpp results
+
+- 18 chunks of 3 s each. Per-chunk inference took a median of 0.25 s (p90 0.33 s) on the M3 Pro. Live final latency is the time spent waiting for the chunk to fill plus inference, so a median of about 1.75 s, and it gives no volatile partials.
+- WER was 8.90 %, almost twice SpeechAnalyzer's 4.79 %. Errors included "Kuber needs", "Postgres QL", "horizontal pod Scaler", words split at chunk boundaries ("binary. tree", "to to"), and an invented line at the end ("It's going to happen again.").
+- A single pass over the whole file was worse. It silently **dropped about a third of the passage**, and took 14.9 s wall time including model load.
+- Making whisper usable live would mean VAD, overlapping chunks and dedup logic, plus an extra dependency.
+
+## Decision
+
+**SpeechAnalyzer.** It is more accurate on this fixture (4.8 % vs 8.9 % WER), faster (final median 1.05 s vs about 1.75 s), streams partials, and needs no dependency or model download. whisper.cpp can stay installed for comparison or be removed with `brew uninstall whisper-cpp`; the app does not use it.
+
 ## Pending
 
-- [ ] whisper.cpp path (Step 2): `brew install whisper.cpp` and `ggml-base.en.bin`. **Needs user consent.**
-- [ ] Real-mic recording of `interview.txt`, rerun both engines on it.
-- [ ] Final decision and report to the user (Step 4).
+- [ ] Real-mic recording of `interview.txt`, as a sanity check during the M1 walkthrough. TTS flatters every engine.
