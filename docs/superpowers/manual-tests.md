@@ -22,3 +22,16 @@ Launch with `make run ARGS="--debug-show-panel"` (or Debug > Show test panel).
   Result:
 - [ ] (e) Fullscreen Safari + another Space: the panel stays visible.
   Result:
+
+## M1: Audio capture spike (Task 5)
+
+Launch with `make run ARGS="--debug-audio-probe"` (or Debug > Audio probe (10 s)). Play a YouTube video and talk for the 10 s. Watch `make logs`.
+
+- [ ] (a) Without Screen Recording granted: log shows "screen recording not granted", status menu first item shows a message with an "Open System Settings…" item, no crash or alert.
+  Result:
+- [ ] (b) With permissions granted: `probe summary them` meanRMS/maxRMS > 0.01 while the video plays.
+  Result:
+- [ ] (c) `probe summary me` maxRMS rises while speaking; neither source is silent throughout.
+  Result:
+- [ ] (d) Mic denied: probe continues with system audio only and logs "microphone not granted".
+  Result:
