@@ -60,13 +60,13 @@ public final class AskCoordinator {
                         text += d
                         self.state = .streaming(text: text, auto: auto)
                     case .completed(let assistant, let stopReason):
-                        self.interruptedText = nil
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             self.state = .failed(Self.emptyAnswerMessage)
                             return
                         }
                         self.session.appendUser(content)
                         self.session.appendAssistant(assistant)
+                        self.interruptedText = nil
                         let shown = stopReason == "max_tokens" ? text + Self.cutOffNote : text
                         self.state = .done(text: shown, auto: auto)
                         return
