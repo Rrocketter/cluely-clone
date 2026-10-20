@@ -1,0 +1,52 @@
+import Foundation
+
+public struct PromptPreset {
+    public static let formatSuffix = "Answer short and skimmable: 2–4 bullet points first, then a line containing only ---, then optional detail."
+
+    public static func builtIn(_ id: PresetID) -> String {
+        switch id {
+        case .interview:
+            "You are helping me in a live job interview. Read the question or problem on my screen or in the conversation and give me an answer I can use right away: a correct, well-structured response, with the key reasoning, and for technical questions the approach and complexity."
+        case .meeting:
+            "You are helping me in a live meeting. Track what is being discussed, and help me contribute: clarify points, suggest good questions, summarize decisions and action items, and give me something concise and useful to say."
+        case .sales:
+            "You are helping me on a live sales call. Listen for the prospect's needs, objections and buying signals, and help me respond: handle objections, ask sharp discovery questions, and move the conversation toward a clear next step without being pushy."
+        case .general:
+            "You are a fast, accurate general assistant. Look at what is on my screen and what I ask, and give me the most useful answer you can, being direct and avoiding filler."
+        }
+    }
+}
+
+public enum AskKind: Equatable, Sendable {
+    case screen(question: String?)
+    case say
+}
+
+public enum PromptBuilder {
+    public static func system(settings: Settings) -> String {
+        let text = settings.presetTexts[settings.selectedPreset] ?? PromptPreset.builtIn(settings.selectedPreset)
+        return text + "\n\n" + PromptPreset.formatSuffix
+    }
+
+    /// nil = nothing to send.
+    public static func userContent(kind: AskKind, screenshot: Data?, transcript: String, minutes: Int = 3) -> [ContentBlock]? {
+        var blocks: [ContentBlock] = []
+        if let screenshot { blocks.append(.imageJPEG(screenshot)) }
+        switch kind {
+        case .screen(let question):
+            let q = question?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if q.isEmpty {
+                guard screenshot != nil else { return nil }
+                blocks.append(.text("Solve or explain what is on screen."))
+            } else {
+                blocks.append(.text(question!))
+            }
+        case .say:
+            let t = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.isEmpty && screenshot == nil { return nil }
+            let body = t.isEmpty ? "(nothing heard yet)" : transcript
+            blocks.append(.text("Transcript of the last \(minutes) minutes (them = other people, me = me):\n\(body)\n\nGive me what to say next, in first person, speakable."))
+        }
+        return blocks
+    }
+}

@@ -1,0 +1,70 @@
+import Testing
+import Foundation
+@testable import GlassCore
+
+struct PromptsTests {
+    @Test func systemUsesBuiltInAndSuffix() {
+        var s = Settings()
+        s.selectedPreset = .interview
+        let sys = PromptBuilder.system(settings: s)
+        #expect(sys == PromptPreset.builtIn(.interview) + "\n\n" + PromptPreset.formatSuffix)
+        #expect(PromptPreset.formatSuffix == "Answer short and skimmable: 2–4 bullet points first, then a line containing only ---, then optional detail.")
+    }
+
+    @Test func systemUsesOverride() {
+        var s = Settings()
+        s.selectedPreset = .sales
+        s.presetTexts[.sales] = "Custom sales text"
+        let sys = PromptBuilder.system(settings: s)
+        #expect(sys == "Custom sales text\n\n" + PromptPreset.formatSuffix)
+        #expect(sys.hasSuffix(PromptPreset.formatSuffix))
+    }
+
+    @Test func builtInsAreDistinctAndNonEmpty() {
+        let texts = PresetID.allCases.map { PromptPreset.builtIn($0) }
+        #expect(texts.allSatisfy { !$0.isEmpty })
+        #expect(Set(texts).count == texts.count)
+        #expect(PromptPreset.builtIn(.interview).hasPrefix("You are helping me in a live job interview"))
+    }
+
+    @Test func screenWithoutQuestionUsesDefault() {
+        let img = Data([1, 2])
+        let c = PromptBuilder.userContent(kind: .screen(question: nil), screenshot: img, transcript: "")
+        #expect(c == [.imageJPEG(img), .text("Solve or explain what is on screen.")])
+        let w = PromptBuilder.userContent(kind: .screen(question: "  \n"), screenshot: img, transcript: "")
+        #expect(w == c)
+    }
+
+    @Test func screenWithQuestion() {
+        let img = Data([1])
+        let c = PromptBuilder.userContent(kind: .screen(question: "What is this?"), screenshot: img, transcript: "")
+        #expect(c == [.imageJPEG(img), .text("What is this?")])
+        #expect(PromptBuilder.userContent(kind: .screen(question: "Q"), screenshot: nil, transcript: "") == [.text("Q")])
+    }
+
+    @Test func screenNothingToSend() {
+        #expect(PromptBuilder.userContent(kind: .screen(question: nil), screenshot: nil, transcript: "x") == nil)
+    }
+
+    @Test func sayEmptyTranscriptNoScreenshotIsNil() {
+        #expect(PromptBuilder.userContent(kind: .say, screenshot: nil, transcript: "") == nil)
+        #expect(PromptBuilder.userContent(kind: .say, screenshot: nil, transcript: " \n ") == nil)
+    }
+
+    @Test func sayEmptyTranscriptWithScreenshot() throws {
+        let img = Data([9])
+        let c = try #require(PromptBuilder.userContent(kind: .say, screenshot: img, transcript: ""))
+        #expect(c.count == 2)
+        #expect(c[0] == .imageJPEG(img))
+        guard case .text(let t) = c[1] else { Issue.record("expected text"); return }
+        #expect(t.contains("(nothing heard yet)"))
+    }
+
+    @Test func sayWithTranscript() {
+        let tail = "\nthem: hi\n\nGive me what to say next, in first person, speakable."
+        let c = PromptBuilder.userContent(kind: .say, screenshot: nil, transcript: "them: hi")
+        #expect(c == [.text("Transcript of the last 3 minutes (them = other people, me = me):" + tail)])
+        let c5 = PromptBuilder.userContent(kind: .say, screenshot: nil, transcript: "them: hi", minutes: 5)
+        #expect(c5 == [.text("Transcript of the last 5 minutes (them = other people, me = me):" + tail)])
+    }
+}
