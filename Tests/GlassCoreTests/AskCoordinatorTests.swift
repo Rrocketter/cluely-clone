@@ -112,9 +112,11 @@ struct AskCoordinatorTests {
         let fake = FakeBackend(streams: 3)
         let c = AskCoordinator(backend: { fake }, settings: { box.value })
         c.ask([.text("a")])
+        fake.conts[0].yield(.textDelta("A"))
         fake.conts[0].yield(.completed(assistant: assistantMsg("A"))); fake.conts[0].finish()
         await c.currentTask?.value
         c.ask([.text("b")])
+        fake.conts[1].yield(.textDelta("B"))
         fake.conts[1].yield(.completed(assistant: assistantMsg("B"))); fake.conts[1].finish()
         await c.currentTask?.value
         #expect(c.session.messages.count == 4)
@@ -123,6 +125,7 @@ struct AskCoordinatorTests {
 
         box.value.selectedPreset = .meeting
         c.ask([.text("c")])
+        fake.conts[2].yield(.textDelta("C"))
         fake.conts[2].yield(.completed(assistant: assistantMsg("C"))); fake.conts[2].finish()
         await c.currentTask?.value
         #expect(c.session.system != oldSystem)
@@ -145,5 +148,78 @@ struct AskCoordinatorTests {
         fake.conts[0].yield(.completed(assistant: assistantMsg("x")))
         #expect(c.state == .idle)
         #expect(c.session.messages.isEmpty)
+    }
+
+    @Test func supersededPartialKeptAsInterruptedTextUntilNextDone() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        #expect(c.interruptedText == nil)
+        c.ask([.text("one")])
+        fake.conts[0].yield(.textDelta("part"))
+        await waitUntil { c.state == .streaming(text: "part", auto: false) }
+        c.ask([.text("two")])
+        #expect(c.interruptedText == "part")
+        fake.conts[1].yield(.textDelta("B"))
+        await waitUntil { c.state == .streaming(text: "B", auto: false) }
+        #expect(c.interruptedText == "part")
+        fake.conts[1].yield(.completed(assistant: assistantMsg("B"))); fake.conts[1].finish()
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "B", auto: false))
+        #expect(c.interruptedText == nil)
+    }
+
+    @Test func newSessionClearsInterruptedText() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("one")])
+        fake.conts[0].yield(.textDelta("part"))
+        await waitUntil { c.state == .streaming(text: "part", auto: false) }
+        c.ask([.text("two")])
+        #expect(c.interruptedText == "part")
+        c.newSession()
+        #expect(c.interruptedText == nil)
+    }
+
+    @Test func dismissErrorReturnsToIdleKeepingSession() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("a")])
+        fake.conts[0].yield(.textDelta("A"))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("A"))); fake.conts[0].finish()
+        await c.currentTask?.value
+        c.dismissError() // not failed: no-op
+        #expect(c.state == .done(text: "A", auto: false))
+        c.ask([.text("b")])
+        fake.conts[1].finish(throwing: BackendError.stream("boom"))
+        await c.currentTask?.value
+        #expect(c.state == .failed("boom"))
+        let before = c.session.messages
+        c.dismissError()
+        #expect(c.state == .idle)
+        #expect(c.session.messages == before)
+        #expect(c.session.messages.count == 2)
+    }
+
+    @Test func emptyAnswerFailsAndIsNotAppended() async {
+        let fake = FakeBackend(streams: 1)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")])
+        fake.conts[0].yield(.completed(assistant: ChatMessage(role: .assistant, content: [])))
+        fake.conts[0].finish()
+        await c.currentTask?.value
+        #expect(c.state == .failed("Claude returned an empty answer — try again or raise Effort in Settings."))
+        #expect(c.session.messages.isEmpty)
+    }
+
+    @Test func maxTokensNotesCutOffInDisplayOnly() async {
+        let fake = FakeBackend(streams: 1)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")])
+        fake.conts[0].yield(.textDelta("Half"))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("Half"), stopReason: "max_tokens"))
+        fake.conts[0].finish()
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "Half\n\n_(Answer was cut off.)_", auto: false))
+        #expect(c.session.messages == [ChatMessage(role: .user, content: [.text("q")]), assistantMsg("Half")])
     }
 }

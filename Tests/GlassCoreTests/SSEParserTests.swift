@@ -22,8 +22,9 @@ struct SSEParserTests {
         #expect(events.count == 3)
         #expect(events[0] == .textDelta("Hello"))
         #expect(events[1] == .textDelta(", world"))
-        guard case .completed(let msg) = events[2] else { Issue.record("no completed"); return }
+        guard case .completed(let msg, let stop) = events[2] else { Issue.record("no completed"); return }
         #expect(msg.role == .assistant)
+        #expect(stop == "end_turn")
         #expect(msg.content.count == 1)
         guard case .raw(let block) = msg.content[0] else { Issue.record("not raw"); return }
         #expect(block.serialized == #"{"type":"text","text":"Hello, world"}"#)
@@ -33,7 +34,7 @@ struct SSEParserTests {
         let events = try run("thinking")
         #expect(events.first == .textDelta("Answer: 42"))
         #expect(events.count == 2)
-        guard case .completed(let msg) = events.last else { Issue.record("no completed"); return }
+        guard case .completed(let msg, _) = events.last else { Issue.record("no completed"); return }
         let raws: [String] = msg.content.compactMap {
             if case .raw(let v) = $0 { return v.serialized } else { return nil }
         }
@@ -43,6 +44,16 @@ struct SSEParserTests {
             #"{"type":"text","text":"Answer: 42"}"#,
         ])
         #expect(msg.content.count == 3)
+    }
+
+    @Test func maxTokensStopReasonSurfacesOnCompleted() throws {
+        var p = SSEParser()
+        _ = try p.feed(line: #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#)
+        _ = try p.feed(line: #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hal"}}"#)
+        _ = try p.feed(line: #"data: {"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null}}"#)
+        let events = try p.feed(line: #"data: {"type":"message_stop"}"#)
+        guard case .completed(_, let stop)? = events.first else { Issue.record("no completed"); return }
+        #expect(stop == "max_tokens")
     }
 
     @Test func refusalThrows() throws {

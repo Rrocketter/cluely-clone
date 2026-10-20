@@ -13,6 +13,12 @@ public enum AnswerState: Equatable {
 public final class AskCoordinator {
     public private(set) var state: AnswerState = .idle
     public private(set) var session: ChatSession
+    /// Partial text of the last ask superseded mid-stream; cleared when the next ask completes
+    /// or on `newSession()`.
+    public private(set) var interruptedText: String?
+
+    static let emptyAnswerMessage = "Claude returned an empty answer — try again or raise Effort in Settings."
+    static let cutOffNote = "\n\n_(Answer was cut off.)_"
 
     @ObservationIgnored private let backend: () -> ModelBackend
     @ObservationIgnored private let settings: () -> Settings
@@ -27,7 +33,10 @@ public final class AskCoordinator {
 
     /// Cancels any in-flight request first. The turn is appended to the session only on completion.
     public func ask(_ content: [ContentBlock], auto: Bool = false) {
-        if case .streaming(let partial, _) = state { state = .interrupted(text: partial) }
+        if case .streaming(let partial, _) = state {
+            state = .interrupted(text: partial)
+            if !partial.isEmpty { interruptedText = partial }
+        }
         currentTask?.cancel()
         generation += 1
         let gen = generation
@@ -50,10 +59,16 @@ public final class AskCoordinator {
                     case .textDelta(let d):
                         text += d
                         self.state = .streaming(text: text, auto: auto)
-                    case .completed(let assistant):
+                    case .completed(let assistant, let stopReason):
+                        self.interruptedText = nil
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            self.state = .failed(Self.emptyAnswerMessage)
+                            return
+                        }
                         self.session.appendUser(content)
                         self.session.appendAssistant(assistant)
-                        self.state = .done(text: text, auto: auto)
+                        let shown = stopReason == "max_tokens" ? text + Self.cutOffNote : text
+                        self.state = .done(text: shown, auto: auto)
                         return
                     }
                 }
@@ -72,5 +87,11 @@ public final class AskCoordinator {
         generation += 1
         session = ChatSession(system: PromptBuilder.system(settings: settings()))
         state = .idle
+        interruptedText = nil
+    }
+
+    /// Clears a failed answer back to idle; the session is untouched.
+    public func dismissError() {
+        if case .failed = state { state = .idle }
     }
 }

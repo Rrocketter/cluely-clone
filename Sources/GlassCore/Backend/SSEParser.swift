@@ -20,6 +20,7 @@ public struct SSEParser: Sendable {
     }
 
     private var blocks: [Block] = []
+    private var stopReason: String?
     /// True once `message_stop` has been seen and `.completed` emitted.
     public private(set) var isComplete = false
 
@@ -67,15 +68,17 @@ public struct SSEParser: Sendable {
             return []
 
         case "message_delta":
-            if json["delta"]?["stop_reason"]?.stringValue == "refusal" {
+            let reason = json["delta"]?["stop_reason"]?.stringValue
+            if reason == "refusal" {
                 throw BackendError.refused(Self.refusalMessage)
             }
+            if let reason { stopReason = reason }
             return []
 
         case "message_stop":
             isComplete = true
             let content = blocks.sorted { $0.index < $1.index }.map { ContentBlock.raw(.object($0.members)) }
-            return [.completed(assistant: ChatMessage(role: .assistant, content: content))]
+            return [.completed(assistant: ChatMessage(role: .assistant, content: content), stopReason: stopReason)]
 
         case "error":
             throw BackendError.stream(json["error"]?["message"]?.stringValue ?? "The Claude API reported an error")

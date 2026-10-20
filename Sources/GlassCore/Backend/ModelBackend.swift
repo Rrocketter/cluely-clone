@@ -32,7 +32,8 @@ public struct ModelRequest: Sendable {
 
 public enum BackendEvent: Equatable, Sendable {
     case textDelta(String)
-    case completed(assistant: ChatMessage)
+    /// `stopReason` is the API's `stop_reason` (e.g. "end_turn", "max_tokens") when known.
+    case completed(assistant: ChatMessage, stopReason: String? = nil)
 }
 
 public enum BackendError: Error, Equatable, LocalizedError {
