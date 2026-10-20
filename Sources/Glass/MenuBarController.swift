@@ -12,8 +12,11 @@ final class MenuBarController {
     private var settingsPane: PrivacyPane = .screenRecording
     private var probeRunning = false
 
-    init(overlay: OverlayController) {
+    private let onOpenGlassSettings: () -> Void
+
+    init(overlay: OverlayController, onOpenSettings: @escaping () -> Void) {
         self.overlay = overlay
+        self.onOpenGlassSettings = onOpenSettings
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(
             systemSymbolName: "circle.lefthalf.filled",
@@ -31,6 +34,10 @@ final class MenuBarController {
         let sessionItem = NSMenuItem(title: "New session", action: #selector(newSession), keyEquivalent: "")
         sessionItem.target = self
         menu.addItem(sessionItem)
+        menu.addItem(.separator())
+        let prefsItem = NSMenuItem(title: "Settings…", action: #selector(openGlassSettings), keyEquivalent: ",")
+        prefsItem.target = self
+        menu.addItem(prefsItem)
         menu.addItem(.separator())
         let debugItem = NSMenuItem(title: "Debug", action: nil, keyEquivalent: "")
         let debugMenu = NSMenu(title: "Debug")
@@ -50,6 +57,10 @@ final class MenuBarController {
 
     @objc private func toggleOverlay() {
         overlay.toggleVisibility()
+    }
+
+    @objc private func openGlassSettings() {
+        onOpenGlassSettings()
     }
 
     @objc private func newSession() {

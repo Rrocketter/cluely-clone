@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: AskCoordinator?
     private var overlay: OverlayController?
     private var hotkeys: HotkeyCenter?
+    private var settingsWindow: SettingsWindowController?
     private let screenshots = ScreenshotService()
     private var permissions: PermissionsCoordinator?
     private var requestedScreenRecording = false
@@ -31,30 +32,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             permissions = PermissionsCoordinator()
             self.coordinator = coordinator
             self.overlay = overlay
-            menuBar = MenuBarController(overlay: overlay)
+            let settingsWindow = SettingsWindowController(
+                store: store, keychain: keychain,
+                applyHotkeys: { [weak self] in self?.applyHotkeys() ?? [:] },
+                pauseHotkeys: { [weak self] in self?.hotkeys?.unregisterAll() },
+                applyOverlay: { [weak overlay] in overlay?.applyOpacity() }
+            )
+            self.settingsWindow = settingsWindow
+            overlay.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
+            menuBar = MenuBarController(overlay: overlay, onOpenSettings: { [weak settingsWindow] in settingsWindow?.show() })
 
             Log.app.info("Glass \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) launched")
             overlay.show()
 
             let bindings = store.load().hotkeys
-            let center = HotkeyCenter()
-            hotkeys = center
-            let failures = center.register(bindings) { [weak self, weak overlay] action in
-                guard let overlay else { return }
-                switch action {
-                case .toggle: overlay.toggle()
-                case .moveLeft: overlay.nudge(dx: -1, dy: 0)
-                case .moveRight: overlay.nudge(dx: 1, dy: 0)
-                case .moveUp: overlay.nudge(dx: 0, dy: 1)
-                case .moveDown: overlay.nudge(dx: 0, dy: -1)
-                case .screenshot:
-                    overlay.show(focus: true)
-                    self?.askAboutScreen(question: overlay.takeQuestion())
-                case .say:
-                    Log.app.info("say hotkey (not built yet)")
-                    overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."), focus: true)
-                }
-            }
+            hotkeys = HotkeyCenter()
+            let failures = applyHotkeys()
             if !failures.isEmpty {
                 let lines = HotkeyAction.allCases.compactMap { action -> String? in
                     guard let status = failures[action] else { return nil }
@@ -66,6 +59,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if ProcessInfo.processInfo.arguments.contains("--debug-audio-probe") {
                 menuBar?.runAudioProbe()
+            }
+        }
+    }
+
+    /// (Re)registers the saved hotkeys; returns the failures.
+    @MainActor
+    private func applyHotkeys() -> [HotkeyAction: OSStatus] {
+        guard let center = hotkeys, let settingsStore else { return [:] }
+        return center.register(settingsStore.load().hotkeys) { [weak self] action in
+            guard let self, let overlay = self.overlay else { return }
+            switch action {
+            case .toggle: overlay.toggle()
+            case .moveLeft: overlay.nudge(dx: -1, dy: 0)
+            case .moveRight: overlay.nudge(dx: 1, dy: 0)
+            case .moveUp: overlay.nudge(dx: 0, dy: 1)
+            case .moveDown: overlay.nudge(dx: 0, dy: -1)
+            case .screenshot:
+                overlay.show(focus: true)
+                self.askAboutScreen(question: overlay.takeQuestion())
+            case .say:
+                Log.app.info("say hotkey (not built yet)")
+                overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."), focus: true)
             }
         }
     }
@@ -83,7 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.setCapturing(false)
         let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
         guard let key, !key.isEmpty else {
-            overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key."), focus: true)
+            overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key.",
+                actionTitle: "Open Settings", action: { [weak self] in self?.settingsWindow?.show() }), focus: true)
             return
         }
         guard permissions.screenRecordingGranted() else {

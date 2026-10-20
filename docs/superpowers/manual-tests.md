@@ -88,3 +88,18 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (u) Screen Recording revoked for Glass: ⌘⇧S shows "Screen Recording needed" with an "Open System Settings" button that opens the Screen Recording pane.
   Result:
+
+### Task 13: Settings window
+
+- [ ] (v) Menu "Settings…" (or ⌘, with the menu open) opens a window titled "Glass Settings" with General / Hotkeys / Listen tabs; closing it returns Glass to menu-bar only (no Dock icon). Reopening reuses one window.
+  Result:
+- [ ] (w) Change every setting (model, effort, opacity, hotkeys, transcript minutes, both toggles), quit, relaunch: all retained. Opacity slider changes the overlay live.
+  Result:
+- [ ] (x) Paste an API key (with trailing newline) and press Return: "Saved ✓", then "Key stored" + "Remove key" (the key is never shown). Asks (⌘⇧S) work. "Remove key" then ⌘⇧S shows "API key needed" with an "Open Settings" button that opens the window. A 401 "Invalid API key" failure card also offers "Open Settings".
+  Result:
+- [ ] (y) Hotkeys: click a row, press a new combo: toggle works immediately with the new combo and the old one no longer fires. Escape cancels. A plain key (or shift-only) shows an inline error. Reusing another action's combo shows "Already used by …" inline. A combo owned by another app shows an inline registration error. "Restore defaults" restores all.
+  Result:
+- [ ] (z) Backend "Claude CLI" is disabled (coming soon); Launch at login is disabled; empty model field reverts to claude-sonnet-5-5 on commit.
+  Result:
+- [ ] (aa) Settings window is hidden from screen share / `screencapture -x`.
+  Result:

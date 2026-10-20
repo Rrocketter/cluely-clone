@@ -111,7 +111,12 @@ struct OverlayRootView: View {
             case .interrupted(let text):
                 AnswerView(text: text, auto: false, interrupted: true, streaming: false, moreExpanded: $model.moreExpanded)
             case .failed(let message):
-                StatusCardView(card: StatusCard(title: "Request failed", message: message), onDismiss: nil)
+                let needsKey = message.localizedCaseInsensitiveContains("API key")
+                StatusCardView(card: StatusCard(
+                    title: "Request failed", message: message,
+                    actionTitle: needsKey ? "Open Settings" : nil,
+                    action: needsKey ? { model.onOpenSettings?() } : nil
+                ), onDismiss: nil)
             }
             if coordinator.session.turnCount >= 20 {
                 HStack(spacing: 8) {

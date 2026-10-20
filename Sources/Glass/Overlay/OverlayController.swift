@@ -26,6 +26,7 @@ final class OverlayModel {
     @ObservationIgnored var onSubmit: ((String) -> Void)?
     @ObservationIgnored var onCancel: (() -> Void)?
     @ObservationIgnored var onNewSession: (() -> Void)?
+    @ObservationIgnored var onOpenSettings: (() -> Void)?
 }
 
 @MainActor
@@ -37,6 +38,9 @@ final class OverlayController {
     private static let transitionWindow: TimeInterval = 0.3
 
     var onSubmitQuestion: ((String) -> Void)?
+    var onOpenSettings: (() -> Void)? {
+        didSet { model.onOpenSettings = onOpenSettings }
+    }
 
     private let settingsStore: SettingsStore
     private let coordinator: AskCoordinator
@@ -112,6 +116,11 @@ final class OverlayController {
         applyLayout(animate: false)
         if focus { focusPanel() } else { panel.orderFrontRegardless() }
         Log.overlay.info("overlay shown")
+    }
+
+    /// Applies the saved opacity immediately (Settings slider).
+    func applyOpacity() {
+        panel.alphaValue = CGFloat(settingsStore.load().overlayOpacity)
     }
 
     func hide() {
