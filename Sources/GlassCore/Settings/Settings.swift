@@ -29,22 +29,29 @@ public struct Settings: Codable, Equatable, Sendable {
         case transcriptionEngine
     }
 
+    /// Stored bindings win; actions missing from them fall back to the defaults.
+    private static func mergedHotkeys(_ stored: HotkeyBindings?) -> HotkeyBindings {
+        var merged = HotkeyBindings.defaults
+        for (action, key) in stored?.map ?? [:] { merged.map[action] = key }
+        return merged
+    }
+
     public init(from decoder: Decoder) throws {
         let d = Settings()
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        backend = try c.decodeIfPresent(BackendKind.self, forKey: .backend) ?? d.backend
-        model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
-        effort = try c.decodeIfPresent(Effort.self, forKey: .effort) ?? d.effort
-        cliPath = try c.decodeIfPresent(String.self, forKey: .cliPath) ?? d.cliPath
-        hotkeys = try c.decodeIfPresent(HotkeyBindings.self, forKey: .hotkeys) ?? d.hotkeys
-        overlayOpacity = try c.decodeIfPresent(Double.self, forKey: .overlayOpacity) ?? d.overlayOpacity
-        presetTexts = try c.decodeIfPresent([PresetID: String].self, forKey: .presetTexts) ?? d.presetTexts
-        selectedPreset = try c.decodeIfPresent(PresetID.self, forKey: .selectedPreset) ?? d.selectedPreset
-        transcriptMinutes = try c.decodeIfPresent(Int.self, forKey: .transcriptMinutes) ?? d.transcriptMinutes
-        includeScreenshotInSay = try c.decodeIfPresent(Bool.self, forKey: .includeScreenshotInSay) ?? d.includeScreenshotInSay
-        autoMode = try c.decodeIfPresent(Bool.self, forKey: .autoMode) ?? d.autoMode
-        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
-        overlayFrame = try c.decodeIfPresent(CGRect.self, forKey: .overlayFrame) ?? d.overlayFrame
-        transcriptionEngine = try c.decodeIfPresent(String.self, forKey: .transcriptionEngine) ?? d.transcriptionEngine
+        backend = (try? c.decodeIfPresent(BackendKind.self, forKey: .backend)) ?? d.backend
+        model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? d.model
+        effort = (try? c.decodeIfPresent(Effort.self, forKey: .effort)) ?? d.effort
+        cliPath = (try? c.decodeIfPresent(String.self, forKey: .cliPath)) ?? d.cliPath
+        hotkeys = Settings.mergedHotkeys((try? c.decodeIfPresent(HotkeyBindings.self, forKey: .hotkeys)))
+        overlayOpacity = (try? c.decodeIfPresent(Double.self, forKey: .overlayOpacity)) ?? d.overlayOpacity
+        presetTexts = (try? c.decodeIfPresent([PresetID: String].self, forKey: .presetTexts)) ?? d.presetTexts
+        selectedPreset = (try? c.decodeIfPresent(PresetID.self, forKey: .selectedPreset)) ?? d.selectedPreset
+        transcriptMinutes = (try? c.decodeIfPresent(Int.self, forKey: .transcriptMinutes)) ?? d.transcriptMinutes
+        includeScreenshotInSay = (try? c.decodeIfPresent(Bool.self, forKey: .includeScreenshotInSay)) ?? d.includeScreenshotInSay
+        autoMode = (try? c.decodeIfPresent(Bool.self, forKey: .autoMode)) ?? d.autoMode
+        launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? d.launchAtLogin
+        overlayFrame = (try? c.decodeIfPresent(CGRect.self, forKey: .overlayFrame)) ?? d.overlayFrame
+        transcriptionEngine = (try? c.decodeIfPresent(String.self, forKey: .transcriptionEngine)) ?? d.transcriptionEngine
     }
 }

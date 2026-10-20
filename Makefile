@@ -3,7 +3,7 @@ export DEVELOPER_DIR := /Library/Developer/CommandLineTools
 SIGN_IDENTITY ?= -
 APP := build/Glass.app
 FW := /Library/Developer/CommandLineTools/Library/Developer/Frameworks
-TEST_FLAGS := -Xswiftc -F$(FW) -Xlinker -F$(FW) -Xlinker -rpath -Xlinker $(FW)
+TEST_FLAGS := -Xswiftc -F$(FW) -Xlinker -F$(FW) -Xlinker -rpath -Xlinker $(FW) -Xswiftc -Xfrontend -Xswiftc -disable-cross-import-overlays
 
 .PHONY: build run test clean install logs
 

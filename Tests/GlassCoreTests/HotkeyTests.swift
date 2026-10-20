@@ -1,5 +1,5 @@
 import Testing
-import AppKit
+import Foundation
 import Carbon.HIToolbox
 @testable import GlassCore
 

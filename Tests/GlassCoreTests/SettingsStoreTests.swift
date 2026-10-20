@@ -1,13 +1,18 @@
 import Testing
 import CoreGraphics
-import AppKit
+import Foundation
 @testable import GlassCore
 
 struct SettingsStoreTests {
-    private func suite() -> UserDefaults { UserDefaults(suiteName: "glass.tests.\(UUID())")! }
+    private func suite() -> (UserDefaults, String) {
+        let name = "glass.tests.\(UUID())"
+        return (UserDefaults(suiteName: name)!, name)
+    }
 
     @Test func roundTrip() throws {
-        let store = SettingsStore(defaults: suite())
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
+        let store = SettingsStore(defaults: d)
         var s = Settings()
         s.backend = .cli
         s.model = "other-model"
@@ -28,11 +33,14 @@ struct SettingsStoreTests {
     }
 
     @Test func missingKeyReturnsDefaults() {
-        #expect(SettingsStore(defaults: suite()).load() == Settings())
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
+        #expect(SettingsStore(defaults: d).load() == Settings())
     }
 
     @Test func toleratesMissingFields() {
-        let d = suite()
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
         d.set(Data(#"{"model":"x"}"#.utf8), forKey: "glass.settings")
         let loaded = SettingsStore(defaults: d).load()
         #expect(loaded.model == "x")
@@ -40,8 +48,31 @@ struct SettingsStoreTests {
     }
 
     @Test func corruptDataReturnsDefaults() {
-        let d = suite()
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
         d.set(Data("garbage".utf8), forKey: "glass.settings")
         #expect(SettingsStore(defaults: d).load() == Settings())
+    }
+
+    @Test func badValueKeepsOtherKeys() {
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
+        d.set(Data(#"{"model":"x","backend":"bogus","overlayOpacity":0.5}"#.utf8), forKey: "glass.settings")
+        let loaded = SettingsStore(defaults: d).load()
+        #expect(loaded.model == "x")
+        #expect(loaded.backend == .api)
+        #expect(loaded.overlayOpacity == 0.5)
+    }
+
+    @Test func partialHotkeysFilledFromDefaults() throws {
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
+        let custom = Hotkey.parse("cmd+opt+j")!
+        let partial = HotkeyBindings(map: [.toggle: custom])
+        let blob = try JSONEncoder().encode(["hotkeys": partial])
+        d.set(blob, forKey: "glass.settings")
+        let loaded = SettingsStore(defaults: d).load()
+        #expect(loaded.hotkeys.map[.toggle] == custom)
+        #expect(loaded.hotkeys.map[.say] == HotkeyBindings.defaults.map[.say])
     }
 }
