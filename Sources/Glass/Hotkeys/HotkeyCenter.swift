@@ -65,6 +65,14 @@ final class HotkeyCenter {
         handler = nil
     }
 
+    deinit {
+        // userData is unretained; make sure Carbon can't call back into a freed object.
+        let refs = hotKeyRefs
+        let handler = handlerRef
+        for ref in refs { UnregisterEventHotKey(ref) }
+        if let handler { RemoveEventHandler(handler) }
+    }
+
     private func fire(_ index: Int) {
         guard HotkeyAction.allCases.indices.contains(index) else { return }
         let action = HotkeyAction.allCases[index]

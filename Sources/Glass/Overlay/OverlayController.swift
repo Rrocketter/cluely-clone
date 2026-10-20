@@ -91,15 +91,20 @@ final class OverlayController {
     // MARK: Public API
 
     func toggle() {
-        panel.isVisible ? hide() : show()
+        if !panel.isVisible { show(focus: true) } else if panel.isKeyWindow { hide() } else { focusPanel() }
     }
 
-    func show() {
-        panel.alphaValue = CGFloat(settingsStore.load().overlayOpacity)
-        applyLayout(animate: false)
-        // Key without activating Glass (nonactivating panel): the frontmost app stays frontmost.
+    private func focusPanel() {
         panel.makeKeyAndOrderFront(nil)
         model.focusToken += 1
+    }
+
+    /// `focus: true` (user-triggered only) makes the panel key without activating Glass;
+    /// background shows must never steal typing.
+    func show(focus: Bool = false) {
+        panel.alphaValue = CGFloat(settingsStore.load().overlayOpacity)
+        applyLayout(animate: false)
+        if focus { focusPanel() } else { panel.orderFrontRegardless() }
         Log.overlay.info("overlay shown")
     }
 
@@ -119,10 +124,10 @@ final class OverlayController {
         scheduleSave()
     }
 
-    func showCard(_ card: StatusCard) {
+    func showCard(_ card: StatusCard, focus: Bool = false) {
         model.card = card
         Log.overlay.info("card: \(card.title, privacy: .public)")
-        if !panel.isVisible { show() }
+        if !panel.isVisible { show(focus: focus) } else if focus { focusPanel() }
     }
 
     /// Fresh session; also clears any card so the panel collapses to the bar.

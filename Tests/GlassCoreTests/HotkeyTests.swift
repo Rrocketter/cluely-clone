@@ -48,6 +48,12 @@ struct HotkeyTests {
         #expect(e == .duplicate(of: .toggle))
     }
 
+    @Test func displayNames() {
+        let names = HotkeyAction.allCases.map(\.displayName)
+        #expect(Set(names).count == names.count)
+        #expect(HotkeyAction.toggle.displayName == "Show/Hide")
+    }
+
     @Test func codableRoundTrip() throws {
         let data = try JSONEncoder().encode(HotkeyBindings.defaults)
         #expect(try JSONDecoder().decode(HotkeyBindings.self, from: data) == .defaults)

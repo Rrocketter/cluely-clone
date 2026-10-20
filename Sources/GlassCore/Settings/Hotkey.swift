@@ -122,6 +122,18 @@ public struct Hotkey: Codable, Hashable, Sendable {
 
 public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
     case toggle, say, screenshot, moveLeft, moveRight, moveUp, moveDown
+
+    public var displayName: String {
+        switch self {
+        case .toggle: "Show/Hide"
+        case .say: "What should I say"
+        case .screenshot: "Screenshot & ask"
+        case .moveLeft: "Move left"
+        case .moveRight: "Move right"
+        case .moveUp: "Move up"
+        case .moveDown: "Move down"
+        }
+    }
 }
 
 public enum HotkeyError: Error, Equatable {

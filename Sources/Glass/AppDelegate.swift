@@ -46,10 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .moveDown: overlay.nudge(dx: 0, dy: -1)
                 case .screenshot:
                     Log.app.info("screenshot hotkey (not built yet)")
-                    overlay.showCard(StatusCard(title: "Screenshot", message: "Screenshot ask arrives in the next update."))
+                    overlay.showCard(StatusCard(title: "Screenshot", message: "Screenshot ask arrives in the next update."), focus: true)
                 case .say:
                     Log.app.info("say hotkey (not built yet)")
-                    overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."))
+                    overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."), focus: true)
                 }
             }
             if !failures.isEmpty {
@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let status = failures[action] else { return nil }
                     let combo = bindings.map[action]?.display ?? "?"
                     let why = status == OSStatus(eventHotKeyExistsErr) ? "already used by another app" : "error \(status)"
-                    return "\(action.rawValue) (\(combo)): \(why)"
+                    return "\(action.displayName) (\(combo)): \(why)"
                 }
                 overlay.showCard(StatusCard(title: "Some shortcuts aren't available", message: lines.joined(separator: "\n")))
             }

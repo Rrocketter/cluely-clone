@@ -67,7 +67,7 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
 
 ### Task 11: Global hotkeys
 
-- [ ] (l) Focus TextEdit, press ⌘⇧Space: overlay appears, the menu bar still says TextEdit, and you can type into the overlay field immediately. Press ⌘⇧Space again: overlay hides and typing goes back to TextEdit. Menu "Show/Hide Glass" behaves the same.
+- [ ] (q) Focus TextEdit, press ⌘⇧Space: overlay appears, the menu bar still says TextEdit, and you can type into the overlay field immediately. Press ⌘⇧Space again: overlay hides and typing goes back to TextEdit. Menu "Show/Hide Glass" behaves the same.
   Result:
 - [ ] (m) ⌃⌥←/→/↑/↓ move the panel by 40 pt steps (also from another focused app); position persists after relaunch.
   Result:
