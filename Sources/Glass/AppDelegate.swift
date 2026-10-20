@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
+            SettingsWindowController.installMainMenu()
             let store = SettingsStore()
             let keychain = Keychain()
             let coordinator = AskCoordinator(

@@ -3,17 +3,22 @@ import GlassCore
 
 struct SettingsView: View {
     var model: SettingsModel
+    @State private var tab = 0
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             GeneralTab(model: model)
                 .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(0)
             HotkeysTab(model: model)
                 .tabItem { Label("Hotkeys", systemImage: "keyboard") }
+                .tag(1)
             ListenTab(model: model)
                 .tabItem { Label("Listen", systemImage: "waveform") }
+                .tag(2)
         }
         .frame(width: 480, height: 380)
+        .onChange(of: tab) { _, _ in model.stopRecording() }
     }
 }
 
@@ -84,8 +89,7 @@ private struct GeneralTab: View {
 
     private func commitKey() {
         guard !keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        model.saveKey(keyDraft)
-        keyDraft = ""
+        if model.saveKey(keyDraft) { keyDraft = "" }
     }
 
     private func commitModel() {

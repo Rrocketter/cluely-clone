@@ -39,11 +39,13 @@ final class SettingsModel {
         settings = store.load()
         refreshKeyState()
         inputErrors = [:]
+        registrationErrors = [:]
     }
 
     func update(_ edit: (inout GlassCore.Settings) -> Void) {
         var s = store.load()
         edit(&s)
+        if s.backend == .cli { s.backend = .api } // CLI backend arrives in Task 18
         store.save(s)
         settings = s
         applyOverlay()
@@ -57,17 +59,20 @@ final class SettingsModel {
     }
 
     /// Trims whitespace/newlines (pasted keys often carry one) and stores in the Keychain.
-    func saveKey(_ raw: String) {
+    @discardableResult
+    func saveKey(_ raw: String) -> Bool {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
+        guard !key.isEmpty else { return false }
         do {
             try keychain.set(key, account: Keychain.apiKeyAccount)
             hasKey = true
             keyMessage = "Saved ✓"
             Log.app.info("api key saved")
+            return true
         } catch {
             keyMessage = "Couldn't save key: \(error.localizedDescription)"
             Log.app.error("api key save failed: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
@@ -154,6 +159,38 @@ final class SettingsModel {
 
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
+    /// Installs the app-wide main menu (Edit + Close) so ⌘V/⌘C/⌘A/⌘W work in any Glass text field
+    /// or window; accessory apps still route key equivalents through `NSApp.mainMenu`.
+    static func installMainMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(NSMenuItem(title: "Quit Glass", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let fileItem = NSMenuItem()
+        let file = NSMenu(title: "File")
+        file.addItem(NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        fileItem.submenu = file
+        main.addItem(fileItem)
+
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(redo)
+        edit.addItem(.separator())
+        edit.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        edit.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        edit.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editItem.submenu = edit
+        main.addItem(editItem)
+        NSApp.mainMenu = main
+    }
+
     private let model: SettingsModel
     private var window: NSWindow?
 
@@ -169,9 +206,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.refresh()
         let window = self.window ?? makeWindow()
         self.window = window
-        // A regular app gets a key window and a main menu; an accessory one has neither,
-        // which would break typing/pasting the API key.
-        installMainMenuIfNeeded()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
@@ -194,27 +228,5 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.stopRecording()
         NSApp.setActivationPolicy(.accessory)
         Log.app.info("settings closed")
-    }
-
-    /// Edit commands (⌘V in the key field) are routed through the main menu.
-    private func installMainMenuIfNeeded() {
-        guard NSApp.mainMenu == nil else { return }
-        let main = NSMenu()
-        let appItem = NSMenuItem()
-        let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "Quit Glass", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        appItem.submenu = appMenu
-        main.addItem(appItem)
-
-        let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
-        edit.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        edit.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        edit.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        edit.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
-        editItem.submenu = edit
-        main.addItem(editItem)
-        NSApp.mainMenu = main
     }
 }
