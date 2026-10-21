@@ -93,6 +93,20 @@ private func seg(_ sp: Speaker, _ text: String, final: Bool, _ s: TimeInterval, 
         #expect(b.lines.map(\.text) == ["new"])
     }
 
+    @Test func lateFinalBeforeLastStartDoesNotMerge() {
+        var b = TranscriptBuffer()
+        b.apply(seg(.them, "later", final: true, 10, 11))
+        b.apply(seg(.them, "earlier", final: true, 5, 6))
+        #expect(b.lines.map(\.text) == ["earlier", "later"])
+    }
+
+    @Test func retentionKeepsLineEndingExactlyAtCutoff() {
+        var b = TranscriptBuffer()
+        b.apply(seg(.them, "edge", final: true, 0, 10))
+        b.apply(seg(.me, "new", final: true, 1800, 1810)) // cutoff = 10
+        #expect(b.lines.map(\.text) == ["edge", "new"])
+    }
+
     @Test func emptyAndWhitespaceIgnored() {
         var b = TranscriptBuffer()
         b.apply(seg(.them, "keep", final: false, 0, 1))

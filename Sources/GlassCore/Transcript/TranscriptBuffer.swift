@@ -54,7 +54,7 @@ public struct TranscriptBuffer: Sendable {
 
         if s.isFinal {
             setVolatile(nil, for: s.speaker)
-            if var last = finals.last, last.speaker == s.speaker, line.start.timeIntervalSince(last.end) <= mergeGap {
+            if var last = finals.last, last.speaker == s.speaker, line.start >= last.start, line.start.timeIntervalSince(last.end) <= mergeGap {
                 last.text += " " + line.text
                 last.end = max(last.end, line.end)
                 finals[finals.count - 1] = last
