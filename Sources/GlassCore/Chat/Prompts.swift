@@ -1,12 +1,12 @@
 import Foundation
 
 public struct PromptPreset {
-    public static let formatSuffix = "Answer short and skimmable: 2–4 bullet points first, then a line containing only ---, then optional detail."
+    public static let formatSuffix = "Be as brief as possible: no preamble, no restating the question, no closing remarks. If the answer is code, reply with only the optimal solution in one fenced code block and nothing else. Otherwise give 2–4 terse bullet points; add a line containing only --- and then detail only if it is essential."
 
     public static func builtIn(_ id: PresetID) -> String {
         switch id {
         case .interview:
-            "You are helping me in a live job interview. Read the question or problem on my screen or in the conversation and give me an answer I can use right away: a correct, well-structured response, with the key reasoning, and for technical questions the approach and complexity."
+            "You are helping me in a live job interview. Read the question or problem on my screen or in the conversation and give me an answer I can use right away. For coding problems, give the optimal solution code only."
         case .meeting:
             "You are helping me in a live meeting. Track what is being discussed, and help me contribute: clarify points, suggest good questions, summarize decisions and action items, and give me something concise and useful to say."
         case .sales:

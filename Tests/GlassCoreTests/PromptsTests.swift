@@ -8,7 +8,7 @@ struct PromptsTests {
         s.selectedPreset = .interview
         let sys = PromptBuilder.system(settings: s)
         #expect(sys == PromptPreset.builtIn(.interview) + "\n\n" + PromptPreset.formatSuffix)
-        #expect(PromptPreset.formatSuffix == "Answer short and skimmable: 2–4 bullet points first, then a line containing only ---, then optional detail.")
+        #expect(PromptPreset.formatSuffix == "Be as brief as possible: no preamble, no restating the question, no closing remarks. If the answer is code, reply with only the optimal solution in one fenced code block and nothing else. Otherwise give 2–4 terse bullet points; add a line containing only --- and then detail only if it is essential.")
     }
 
     @Test func systemUsesOverride() {
