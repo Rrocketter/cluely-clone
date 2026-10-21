@@ -62,6 +62,13 @@ struct ClaudeAPIRequestTests {
         #expect(req.value(forHTTPHeaderField: "content-type") == "application/json")
     }
 
+    @Test func workspaceHeaderOnlyWhenSet() throws {
+        var r = request([])
+        #expect(try ClaudeAPIBackend.makeURLRequest(r, apiKey: "k").value(forHTTPHeaderField: "anthropic-workspace-id") == nil)
+        r.workspaceID = "  wrkspc_abc \n"
+        #expect(try ClaudeAPIBackend.makeURLRequest(r, apiKey: "k").value(forHTTPHeaderField: "anthropic-workspace-id") == "wrkspc_abc")
+    }
+
     @Test func bodyFields() throws {
         let req = try ClaudeAPIBackend.makeURLRequest(request([ChatMessage(role: .user, content: [.text("hi")])]), apiKey: "sk-test")
         let b = try bodyObject(req)

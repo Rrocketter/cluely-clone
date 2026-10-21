@@ -20,13 +20,15 @@ public struct ModelRequest: Sendable {
     public var model: String
     public var effort: Effort
     public var maxTokens: Int = 16000
+    public var workspaceID: String = ""
 
-    public init(system: String, messages: [ChatMessage], model: String, effort: Effort, maxTokens: Int = 16000) {
+    public init(system: String, messages: [ChatMessage], model: String, effort: Effort, maxTokens: Int = 16000, workspaceID: String = "") {
         self.system = system
         self.messages = messages
         self.model = model
         self.effort = effort
         self.maxTokens = maxTokens
+        self.workspaceID = workspaceID
     }
 }
 

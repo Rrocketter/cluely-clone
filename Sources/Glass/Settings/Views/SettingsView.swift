@@ -28,6 +28,8 @@ private struct GeneralTab: View {
     @State private var modelDraft = ""
     @FocusState private var keyFocused: Bool
     @FocusState private var modelFocused: Bool
+    @State private var workspaceDraft = ""
+    @FocusState private var workspaceFocused: Bool
 
     var body: some View {
         Form {
@@ -57,6 +59,11 @@ private struct GeneralTab: View {
                 }
             }
 
+            TextField("Workspace ID (only for keys not tied to a workspace)", text: $workspaceDraft)
+                .focused($workspaceFocused)
+                .onSubmit(commitWorkspace)
+                .onChange(of: workspaceFocused) { _, focused in if !focused { commitWorkspace() } }
+
             TextField("Model", text: $modelDraft)
                 .focused($modelFocused)
                 .onSubmit(commitModel)
@@ -83,13 +90,19 @@ private struct GeneralTab: View {
                 .disabled(true)
         }
         .formStyle(.grouped)
-        .onAppear { modelDraft = model.settings.model }
+        .onAppear { modelDraft = model.settings.model; workspaceDraft = model.settings.workspaceID }
         .onChange(of: model.settings.model) { _, v in if !modelFocused { modelDraft = v } }
     }
 
     private func commitKey() {
         guard !keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if model.saveKey(keyDraft) { keyDraft = "" }
+    }
+
+    private func commitWorkspace() {
+        let value = workspaceDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        workspaceDraft = value
+        if value != model.settings.workspaceID { model.update { $0.workspaceID = value } }
     }
 
     private func commitModel() {

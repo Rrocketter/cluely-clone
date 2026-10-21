@@ -45,7 +45,7 @@ public final class AskCoordinator {
         let system = PromptBuilder.system(settings: s)
         if system != session.system { session = ChatSession(system: system) }
         let userMessage = ChatMessage(role: .user, content: content)
-        let request = ModelRequest(system: session.system, messages: session.messages + [userMessage], model: s.model, effort: s.effort)
+        let request = ModelRequest(system: session.system, messages: session.messages + [userMessage], model: s.model, effort: s.effort, workspaceID: s.workspaceID)
         let stream = backend().stream(request)
 
         currentTask = Task { [weak self] in

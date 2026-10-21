@@ -36,6 +36,8 @@ public struct ClaudeAPIBackend: ModelBackend {
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         req.setValue(betas, forHTTPHeaderField: "anthropic-beta")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
+        let workspace = r.workspaceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !workspace.isEmpty { req.setValue(workspace, forHTTPHeaderField: "anthropic-workspace-id") }
         req.httpBody = Data(body.serialized.utf8)
         return req
     }

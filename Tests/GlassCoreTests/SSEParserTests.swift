@@ -17,6 +17,14 @@ struct SSEParserTests {
         return events
     }
 
+    /// The live API pads data lines with trailing spaces after the JSON object.
+    @Test func trailingWhitespaceAfterJSONIsAccepted() throws {
+        var parser = SSEParser()
+        _ = try parser.feed(line: #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}  "#)
+        let events = try parser.feed(line: #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"OK"}}           "#)
+        #expect(events == [.textDelta("OK")])
+    }
+
     @Test func textDeltasInOrderThenCompleted() throws {
         let events = try run("text")
         #expect(events.count == 3)

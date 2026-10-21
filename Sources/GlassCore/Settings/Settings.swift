@@ -20,13 +20,14 @@ public struct Settings: Codable, Equatable, Sendable {
     public var launchAtLogin: Bool = false
     public var overlayFrame: CGRect? = nil
     public var transcriptionEngine: String = "speechAnalyzer"
+    public var workspaceID: String = ""                  // "" = key is workspace-scoped; else sent as anthropic-workspace-id
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case backend, model, effort, cliPath, hotkeys, overlayOpacity, presetTexts, selectedPreset
         case transcriptMinutes, includeScreenshotInSay, autoMode, launchAtLogin, overlayFrame
-        case transcriptionEngine
+        case transcriptionEngine, workspaceID
     }
 
     /// Stored bindings win; actions missing from them fall back to the defaults.
@@ -53,5 +54,6 @@ public struct Settings: Codable, Equatable, Sendable {
         launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? d.launchAtLogin
         overlayFrame = (try? c.decodeIfPresent(CGRect.self, forKey: .overlayFrame)) ?? d.overlayFrame
         transcriptionEngine = (try? c.decodeIfPresent(String.self, forKey: .transcriptionEngine)) ?? d.transcriptionEngine
+        workspaceID = (try? c.decodeIfPresent(String.self, forKey: .workspaceID)) ?? d.workspaceID
     }
 }

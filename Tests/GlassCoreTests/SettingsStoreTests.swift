@@ -54,6 +54,18 @@ struct SettingsStoreTests {
         #expect(SettingsStore(defaults: d).load() == Settings())
     }
 
+    @Test func workspaceIDDefaultsEmptyAndRoundTrips() {
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
+        d.set(Data(#"{"model":"x"}"#.utf8), forKey: "glass.settings")
+        let store = SettingsStore(defaults: d)
+        var s = store.load()
+        #expect(s.workspaceID == "")
+        s.workspaceID = "wrkspc_abc"
+        store.save(s)
+        #expect(store.load().workspaceID == "wrkspc_abc")
+    }
+
     @Test func badValueKeepsOtherKeys() {
         let (d, name) = suite()
         defer { d.removePersistentDomain(forName: name) }
