@@ -240,7 +240,7 @@ struct SolveCodeTests {
         let first = fake.requests[0]
         #expect(first.messages == [ChatMessage(role: .user, content: [.text("q"), .text(PromptPreset.solveRouting)])])
         let second = fake.requests[1]
-        #expect(second.system == PromptPreset.solverSystem)
+        #expect(second.system == SolveKind.code.system)
         #expect(second.messages == [ChatMessage(role: .user, content: [.text("Two Sum: return indices.")])])
         #expect(second.model == Settings().model)
 
@@ -289,6 +289,43 @@ struct SolveCodeTests {
         #expect(c.state == .failed(AskCoordinator.emptyAnswerMessage))
         #expect(fake.requests.count == 1)
         #expect(c.session.messages.isEmpty)
+    }
+
+    @Test func mcqAndReviewUseTheirOwnSolverPrompt() async {
+        for kind in [SolveKind.mcq, .review, .question] {
+            let fake = FakeBackend(streams: 2)
+            let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+            c.ask([.text("q")], solveCode: true)
+            fake.conts[0].yield(.textDelta("<<SOLVE:\(kind.rawValue)>>\nWhich is O(1)? A) x B) y"))
+            fake.conts[0].yield(.completed(assistant: assistantMsg("ignored")))
+            fake.conts[0].finish()
+            await waitUntil { fake.requests.count == 2 }
+            #expect(fake.requests[1].system == kind.system)
+            #expect(fake.requests[1].messages == [ChatMessage(role: .user, content: [.text("Which is O(1)? A) x B) y")])])
+            fake.conts[1].yield(.textDelta("**B) y**"))
+            fake.conts[1].yield(.completed(assistant: assistantMsg("**B) y**")))
+            fake.conts[1].finish()
+            await c.currentTask?.value
+            #expect(c.state == .done(text: "**B) y**", auto: false))
+        }
+    }
+
+    @Test func tagParsing() {
+        #expect(AskCoordinator.rewrittenProblem("Hello") == nil)
+        #expect(AskCoordinator.rewrittenProblem("<<SOLVE>> P")! == (.code, "P"))
+        #expect(AskCoordinator.rewrittenProblem("  <<SOLVE:MCQ>>\nP")! == (.mcq, "P"))
+        #expect(AskCoordinator.rewrittenProblem("<<SOLVE:poem>>\nP")! == (.question, "P"))
+        // a ">>" in the problem body is not mistaken for the tag's end
+        #expect(AskCoordinator.rewrittenProblem("<<SOLVE\nx >> 1")! == (.code, "x >> 1"))
+        #expect(AskCoordinator.visible("<<SOLVE:re") == "")
+        #expect(AskCoordinator.visible("<<") == "")
+        #expect(AskCoordinator.visible("<b>") == "<b>")
+    }
+
+    @Test func routingNamesEveryKind() {
+        for kind in SolveKind.allCases {
+            #expect(PromptPreset.solveRouting.contains("<<SOLVE:\(kind.rawValue)>>"))
+        }
     }
 
     @Test func secondStageErrorFails() async {

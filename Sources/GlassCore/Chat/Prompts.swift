@@ -3,14 +3,40 @@ import Foundation
 public struct PromptPreset {
     public static let formatSuffix = "Be as brief as possible: no preamble, no restating the question, no closing remarks. If the answer is code, reply with only the optimal solution in one fenced code block and nothing else. Otherwise give 2–4 terse bullet points; add a line containing only --- and then detail only if it is essential."
 
-    /// Marks a first-stage reply that is a rewritten problem for the solver, not an answer.
-    public static let solveMarker = "<<SOLVE>>"
+    /// Starts a first-stage reply that is a rewritten problem for the solver, not an answer:
+    /// `<<SOLVE:kind>>` on the first line, then the prompt.
+    public static let solveTag = "<<SOLVE"
 
-    /// Appended to screen asks: code problems are rewritten for a second, text-only call.
-    public static let solveRouting = "If the screenshot shows a programming problem and I want it solved (or asked nothing specific), don't solve it. Reply with a line containing only \(solveMarker), then a complete, self-contained prompt for an engineer who can't see my screen: the full problem statement, the required function or class signature, input and output format, constraints, and every example, copied exactly. Name the language shown on screen, or Python if none is shown. Otherwise ignore this paragraph and answer normally."
+    /// Appended to screen asks: problems are rewritten for a second, text-only call.
+    public static let solveRouting = """
+        If the screenshot shows one of these, don't answer it yourself. Reply with a first line containing only the matching tag, then a complete, self-contained prompt for an expert who can't see my screen, copying all text, code, options and examples exactly:
+        \(solveTag):code>> a programming problem to solve (include the function or class signature, input and output format, constraints, and the language shown on screen, or Python if none)
+        \(solveTag):mcq>> a multiple-choice question (include the question, every option with its label, and any code or figure it refers to)
+        \(solveTag):review>> code to debug or check for issues (include the full code and any error output)
+        \(solveTag):question>> any other question about code on screen (include the code)
+        If I typed a question, the prompt must ask exactly that question. Otherwise ignore this paragraph and answer normally.
+        """
+}
 
-    /// System prompt for the second-stage solver.
-    public static let solverSystem = "You are an expert programmer. Solve the problem with optimal time and space complexity, handling every edge case. Reply with only the complete solution in one fenced code block: no explanation before or after it."
+/// What a rewritten problem is; each kind gets its own second-stage system prompt.
+public enum SolveKind: String, CaseIterable, Sendable {
+    case code, mcq, review, question
+
+    public var system: String {
+        switch self {
+        case .code:
+            "You are an expert programmer. Solve the problem with optimal time and space complexity, handling every edge case. Reply with only the complete solution in one fenced code block: no explanation before or after it."
+        case .mcq:
+            "You are an expert. Answer the multiple-choice question. First line: the correct option label(s) and text in bold. Second line: one short sentence of reasoning. Nothing else."
+        case .review:
+            "You are an expert code reviewer. List each bug or issue as a terse bullet naming the line or expression and the fix. Then give the corrected code in one fenced code block. No preamble or summary."
+        case .question:
+            "You are an expert programmer. Answer the question directly and as briefly as possible: no preamble, no restating the question. Use a fenced code block only for code."
+        }
+    }
+}
+
+extension PromptPreset {
 
     public static func builtIn(_ id: PresetID) -> String {
         switch id {

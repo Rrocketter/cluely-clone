@@ -59,9 +59,9 @@ public final class AskCoordinator {
                     me.state = .streaming(text: solveCode ? Self.visible(t) : t, auto: auto)
                 }) else { return }
 
-                if solveCode, let problem = Self.rewrittenProblem(text) {
+                if solveCode, let (kind, problem) = Self.rewrittenProblem(text) {
                     guard !problem.isEmpty else { me.state = .failed(Self.emptyAnswerMessage); return }
-                    let solver = ModelRequest(system: PromptPreset.solverSystem, messages: [ChatMessage(role: .user, content: [.text(problem)])],
+                    let solver = ModelRequest(system: kind.system, messages: [ChatMessage(role: .user, content: [.text(problem)])],
                                               model: s.model, effort: s.effort, workspaceID: s.workspaceID)
                     guard let solved = try await me.consume(me.backend().stream(solver), gen: gen, onText: { t in
                         me.state = .streaming(text: t, auto: auto)
@@ -104,17 +104,26 @@ public final class AskCoordinator {
         throw BackendError.stream("The response ended unexpectedly.")
     }
 
-    /// The problem text after the marker, or nil when the reply is an ordinary answer.
-    static func rewrittenProblem(_ text: String) -> String? {
+    /// The kind and problem text after the tag, or nil when the reply is an ordinary answer.
+    /// A bare `<<SOLVE>>` means code; an unknown kind falls back to a plain question.
+    static func rewrittenProblem(_ text: String) -> (SolveKind, String)? {
         let lead = text.drop(while: \.isWhitespace)
-        guard lead.hasPrefix(PromptPreset.solveMarker) else { return nil }
-        return lead.dropFirst(PromptPreset.solveMarker.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard lead.hasPrefix(PromptPreset.solveTag) else { return nil }
+        var rest = lead.dropFirst(PromptPreset.solveTag.count)
+        var kind = SolveKind.code
+        let firstLine = rest.prefix { $0 != "\n" }
+        if let end = firstLine.range(of: ">>") {
+            let tag = firstLine[..<end.lowerBound].drop { $0 == ":" }.trimmingCharacters(in: .whitespaces).lowercased()
+            kind = tag.isEmpty ? .code : SolveKind(rawValue: tag) ?? .question
+            rest = rest[end.upperBound...]
+        }
+        return (kind, rest.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// What to show of a first-stage reply: nothing while it is (or may become) a rewritten problem.
     static func visible(_ text: String) -> String {
         let lead = text.drop(while: \.isWhitespace)
-        if lead.hasPrefix(PromptPreset.solveMarker) || PromptPreset.solveMarker.hasPrefix(lead) { return "" }
+        if lead.hasPrefix(PromptPreset.solveTag) || PromptPreset.solveTag.hasPrefix(lead) { return "" }
         return text
     }
 
