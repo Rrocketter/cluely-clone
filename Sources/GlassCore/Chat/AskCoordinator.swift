@@ -32,7 +32,9 @@ public final class AskCoordinator {
     }
 
     /// Cancels any in-flight request first. The turn is appended to the session only on completion.
-    public func ask(_ content: [ContentBlock], auto: Bool = false) {
+    /// With `solveCode`, a reply that rewrites a code problem (see `PromptPreset.solveRouting`) is
+    /// hidden and sent to a fresh, history-free solver call whose code is what gets shown.
+    public func ask(_ content: [ContentBlock], auto: Bool = false, solveCode: Bool = false) {
         if case .streaming(let partial, _) = state {
             state = .interrupted(text: partial)
             if !partial.isEmpty { interruptedText = partial }
@@ -44,41 +46,76 @@ public final class AskCoordinator {
         let s = settings()
         let system = PromptBuilder.system(settings: s)
         if system != session.system { session = ChatSession(system: system) }
+        let content = solveCode ? content + [.text(PromptPreset.solveRouting)] : content
         let userMessage = ChatMessage(role: .user, content: content)
         let request = ModelRequest(system: session.system, messages: session.messages + [userMessage], model: s.model, effort: s.effort, workspaceID: s.workspaceID)
         let stream = backend().stream(request)
 
         currentTask = Task { [weak self] in
-            var text = ""
             guard let me = self, me.generation == gen else { return }
             me.state = .streaming(text: "", auto: auto)
             do {
-                for try await event in stream {
-                    guard let self, self.generation == gen, !Task.isCancelled else { return }
-                    switch event {
-                    case .textDelta(let d):
-                        text += d
-                        self.state = .streaming(text: text, auto: auto)
-                    case .completed(let assistant, let stopReason):
-                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            self.state = .failed(Self.emptyAnswerMessage)
-                            return
-                        }
-                        self.session.appendUser(content)
-                        self.session.appendAssistant(assistant)
-                        self.interruptedText = nil
-                        let shown = stopReason == "max_tokens" ? text + Self.cutOffNote : text
-                        self.state = .done(text: shown, auto: auto)
-                        return
-                    }
+                guard var (text, assistant, stopReason) = try await me.consume(stream, gen: gen, onText: { t in
+                    me.state = .streaming(text: solveCode ? Self.visible(t) : t, auto: auto)
+                }) else { return }
+
+                if solveCode, let problem = Self.rewrittenProblem(text) {
+                    guard !problem.isEmpty else { me.state = .failed(Self.emptyAnswerMessage); return }
+                    let solver = ModelRequest(system: PromptPreset.solverSystem, messages: [ChatMessage(role: .user, content: [.text(problem)])],
+                                              model: s.model, effort: s.effort, workspaceID: s.workspaceID)
+                    guard let solved = try await me.consume(me.backend().stream(solver), gen: gen, onText: { t in
+                        me.state = .streaming(text: t, auto: auto)
+                    }) else { return }
+                    (text, stopReason) = (solved.0, solved.2)
+                    assistant = ChatMessage(role: .assistant, content: [.text(text)])
                 }
-                guard let self, self.generation == gen, !Task.isCancelled else { return }
-                self.state = .failed("The response ended unexpectedly.")
+
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    me.state = .failed(Self.emptyAnswerMessage)
+                    return
+                }
+                me.session.appendUser(content)
+                me.session.appendAssistant(assistant)
+                me.interruptedText = nil
+                let shown = stopReason == "max_tokens" ? text + Self.cutOffNote : text
+                me.state = .done(text: shown, auto: auto)
             } catch {
-                guard let self, self.generation == gen, !Task.isCancelled else { return }
-                self.state = .failed(error.localizedDescription)
+                guard me.generation == gen, !Task.isCancelled else { return }
+                me.state = .failed(error.localizedDescription)
             }
         }
+    }
+
+    /// Reads a stream to completion; nil when superseded or cancelled.
+    private func consume(_ stream: AsyncThrowingStream<BackendEvent, Error>, gen: Int,
+                         onText: (String) -> Void) async throws -> (String, ChatMessage, String?)? {
+        var text = ""
+        for try await event in stream {
+            guard generation == gen, !Task.isCancelled else { return nil }
+            switch event {
+            case .textDelta(let d):
+                text += d
+                onText(text)
+            case .completed(let assistant, let stopReason):
+                return (text, assistant, stopReason)
+            }
+        }
+        guard generation == gen, !Task.isCancelled else { return nil }
+        throw BackendError.stream("The response ended unexpectedly.")
+    }
+
+    /// The problem text after the marker, or nil when the reply is an ordinary answer.
+    static func rewrittenProblem(_ text: String) -> String? {
+        let lead = text.drop(while: \.isWhitespace)
+        guard lead.hasPrefix(PromptPreset.solveMarker) else { return nil }
+        return lead.dropFirst(PromptPreset.solveMarker.count).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// What to show of a first-stage reply: nothing while it is (or may become) a rewritten problem.
+    static func visible(_ text: String) -> String {
+        let lead = text.drop(while: \.isWhitespace)
+        if lead.hasPrefix(PromptPreset.solveMarker) || PromptPreset.solveMarker.hasPrefix(lead) { return "" }
+        return text
     }
 
     /// Fresh session from current settings; cancels anything in flight.

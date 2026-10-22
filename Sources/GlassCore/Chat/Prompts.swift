@@ -3,6 +3,15 @@ import Foundation
 public struct PromptPreset {
     public static let formatSuffix = "Be as brief as possible: no preamble, no restating the question, no closing remarks. If the answer is code, reply with only the optimal solution in one fenced code block and nothing else. Otherwise give 2–4 terse bullet points; add a line containing only --- and then detail only if it is essential."
 
+    /// Marks a first-stage reply that is a rewritten problem for the solver, not an answer.
+    public static let solveMarker = "<<SOLVE>>"
+
+    /// Appended to screen asks: code problems are rewritten for a second, text-only call.
+    public static let solveRouting = "If the screenshot shows a programming problem and I want it solved (or asked nothing specific), don't solve it. Reply with a line containing only \(solveMarker), then a complete, self-contained prompt for an engineer who can't see my screen: the full problem statement, the required function or class signature, input and output format, constraints, and every example, copied exactly. Name the language shown on screen, or Python if none is shown. Otherwise ignore this paragraph and answer normally."
+
+    /// System prompt for the second-stage solver.
+    public static let solverSystem = "You are an expert programmer. Solve the problem with optimal time and space complexity, handling every edge case. Reply with only the complete solution in one fenced code block: no explanation before or after it."
+
     public static func builtIn(_ id: PresetID) -> String {
         switch id {
         case .interview:

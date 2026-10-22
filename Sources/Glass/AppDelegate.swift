@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 overlay.consumeQuestion(question)
-                coordinator.ask(content)
+                coordinator.ask(content, solveCode: true)
             } catch {
                 guard !Task.isCancelled else { return }
                 let ns = error as NSError

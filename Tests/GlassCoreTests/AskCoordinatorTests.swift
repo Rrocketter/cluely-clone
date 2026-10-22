@@ -223,3 +223,85 @@ struct AskCoordinatorTests {
         #expect(c.session.messages == [ChatMessage(role: .user, content: [.text("q")]), assistantMsg("Half")])
     }
 }
+
+@MainActor
+struct SolveCodeTests {
+    @Test func codeProblemIsRewrittenThenSolvedByAFreshCall() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")], solveCode: true)
+        fake.conts[0].yield(.textDelta("<<SOL"))
+        fake.conts[0].yield(.textDelta("VE>>\nTwo Sum: return indices."))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("<<SOLVE>>\nTwo Sum: return indices.")))
+        fake.conts[0].finish()
+        await waitUntil { fake.requests.count == 2 }
+        #expect(c.state == .streaming(text: "", auto: false))
+
+        let first = fake.requests[0]
+        #expect(first.messages == [ChatMessage(role: .user, content: [.text("q"), .text(PromptPreset.solveRouting)])])
+        let second = fake.requests[1]
+        #expect(second.system == PromptPreset.solverSystem)
+        #expect(second.messages == [ChatMessage(role: .user, content: [.text("Two Sum: return indices.")])])
+        #expect(second.model == Settings().model)
+
+        fake.conts[1].yield(.textDelta("```py\nx\n```"))
+        fake.conts[1].yield(.completed(assistant: assistantMsg("```py\nx\n```")))
+        fake.conts[1].finish()
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "```py\nx\n```", auto: false))
+        #expect(c.session.messages == [
+            ChatMessage(role: .user, content: [.text("q"), .text(PromptPreset.solveRouting)]),
+            assistantMsg("```py\nx\n```"),
+        ])
+    }
+
+    @Test func markerIsNeverShownWhileUndecided() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")], solveCode: true)
+        fake.conts[0].yield(.textDelta("\n<<SO"))
+        for _ in 0..<1000 { await Task.yield() }
+        #expect(c.state == .streaming(text: "", auto: false))
+    }
+
+    @Test func nonCodeAnswerStreamsNormallyWithOneCall() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")], solveCode: true)
+        fake.conts[0].yield(.textDelta("Hel"))
+        await waitUntil { c.state == .streaming(text: "Hel", auto: false) }
+        fake.conts[0].yield(.textDelta("lo"))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("Hello")))
+        fake.conts[0].finish()
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "Hello", auto: false))
+        #expect(fake.requests.count == 1)
+    }
+
+    @Test func emptyRewrittenProblemFails() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")], solveCode: true)
+        fake.conts[0].yield(.textDelta("<<SOLVE>>  \n"))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("<<SOLVE>>")))
+        fake.conts[0].finish()
+        await c.currentTask?.value
+        #expect(c.state == .failed(AskCoordinator.emptyAnswerMessage))
+        #expect(fake.requests.count == 1)
+        #expect(c.session.messages.isEmpty)
+    }
+
+    @Test func secondStageErrorFails() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        c.ask([.text("q")], solveCode: true)
+        fake.conts[0].yield(.textDelta("<<SOLVE>> P"))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("<<SOLVE>> P")))
+        fake.conts[0].finish()
+        await waitUntil { fake.requests.count == 2 }
+        fake.conts[1].finish(throwing: BackendError.stream("Overloaded"))
+        await c.currentTask?.value
+        #expect(c.state == .failed("Overloaded"))
+        #expect(c.session.messages.isEmpty)
+    }
+}
