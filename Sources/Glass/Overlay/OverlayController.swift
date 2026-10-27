@@ -193,18 +193,20 @@ final class OverlayController {
         model.capturing = on
     }
 
-    func showCard(_ card: StatusCard, focus: Bool = false) {
+    /// `reveal: false` leaves a hidden overlay hidden; the card shows when it is next shown.
+    func showCard(_ card: StatusCard, focus: Bool = false, reveal: Bool = true) {
         model.card = card
         Log.overlay.info("card: \(card.title, privacy: .public)")
-        if !panel.isVisible { show(focus: focus) } else if focus { focusPanel() }
+        if !panel.isVisible { if reveal { show(focus: focus) } } else if focus { focusPanel() }
     }
 
-    /// Fresh session; also clears any card so the panel collapses to the bar.
+    /// Fresh session; also clears any card so the panel collapses to the bar. While listening,
+    /// only the chat resets: the transcript is what the next "what should I say" needs.
     func newSession() {
         model.card = nil
         model.moreExpanded = false
         coordinator.newSession()
-        listen.clearTranscript()
+        if !listen.isActive { listen.clearTranscript() }
         Log.app.info("new session")
     }
 

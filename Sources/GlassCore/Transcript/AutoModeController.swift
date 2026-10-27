@@ -6,6 +6,12 @@ import Foundation
 @MainActor
 public final class AutoModeController {
     public var onTrigger: ((String) -> Void)?
+    /// A detected question was dropped because "me" spoke (once per question).
+    public var onSuppressedByMe: (() -> Void)?
+    /// `echoStreak` questions in a row were dropped by "me" speech with no trigger in between:
+    /// likely the call audio echoing into the mic. Fires once until `reset()`.
+    public var onLikelyEcho: (() -> Void)?
+    public static let echoStreak = 3
 
     private let silence: TimeInterval
     private let cooldown: TimeInterval
@@ -18,6 +24,9 @@ public final class AutoModeController {
     private var lastTriggeredKey: String?
     private var lastTriggeredLine = ""
     private var lastTriggerAt: Date?
+    private var lastSuppressedKey: String?
+    private var suppressedStreak = 0
+    private var echoWarned = false
 
     public init(silence: TimeInterval = 1.2, cooldown: TimeInterval = 20, now: @escaping () -> Date = Date.init) {
         self.silence = silence
@@ -40,12 +49,25 @@ public final class AutoModeController {
         }
         if meSpeaking || (buffer.lastFinal(of: .me).map { isWords($0) && $0.end > them.end } ?? false) {
             pending = nil
+            noteSuppressed(question)
             return
         }
         if pending != question || themSpeaking {
             pending = question
             pendingLine = QuestionDetector.normalized(them.text)
             pendingSince = now()
+        }
+    }
+
+    private func noteSuppressed(_ question: String) {
+        let key = QuestionDetector.normalized(question)
+        guard key != lastSuppressedKey else { return }
+        lastSuppressedKey = key
+        suppressedStreak += 1
+        onSuppressedByMe?()
+        if suppressedStreak >= Self.echoStreak, !echoWarned {
+            echoWarned = true
+            onLikelyEcho?()
         }
     }
 
@@ -75,9 +97,15 @@ public final class AutoModeController {
         lastTriggeredKey = QuestionDetector.normalized(text)
         lastTriggeredLine = pendingLine
         lastTriggerAt = t
+        suppressedStreak = 0
         onTrigger?(text)
     }
 
-    /// Drops any waiting question (listening or auto mode stopped).
-    public func reset() { pending = nil }
+    /// Drops any waiting question and the echo streak (listening or auto mode stopped).
+    public func reset() {
+        pending = nil
+        lastSuppressedKey = nil
+        suppressedStreak = 0
+        echoWarned = false
+    }
 }

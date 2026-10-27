@@ -145,4 +145,87 @@ import Foundation
         r.advance(to: 3)
         #expect(r.fired.isEmpty)
     }
+
+    // MARK: Suppressed by "me" speech (echo without headphones)
+
+    private let q2 = "What is your biggest weakness?"
+    private let q3 = "Why do you want to work here?"
+
+    /// Counts suppression reports and echo warnings.
+    private func counting(_ r: Rig) -> (suppressed: () -> Int, warned: () -> Int) {
+        final class Box { var s = 0; var w = 0 }
+        let box = Box()
+        r.ctl.onSuppressedByMe = { box.s += 1 }
+        r.ctl.onLikelyEcho = { box.w += 1 }
+        return ({ box.s }, { box.w })
+    }
+
+    /// The interviewer's question echoed back as "me" (laptop speakers into the mic).
+    private func echoed(_ r: Rig, _ q: String, at t: TimeInterval) {
+        r.say(.them, q, at: t); r.observe()
+        r.say(.me, q, final: false, at: t + 0.05); r.observe(); r.observe()
+        r.say(.me, q, at: t + 0.1); r.observe(); r.observe()
+        r.advance(to: t + 3)
+    }
+
+    @Test func suppressionIsReportedOncePerQuestion() {
+        let r = rig()
+        let c = counting(r)
+        echoed(r, q1, at: 0)
+        #expect(r.fired.isEmpty)
+        #expect(c.suppressed() == 1)
+        #expect(c.warned() == 0)
+    }
+
+    @Test func pendingQuestionDroppedByMeIsReported() {
+        let r = rig()
+        let c = counting(r)
+        r.say(.them, q1, at: 0); r.observe()
+        r.advance(to: 0.5)
+        r.say(.me, "Sure, so at my last job", at: 0.6); r.observe(); r.observe()
+        r.advance(to: 2)
+        #expect(c.suppressed() == 1)
+    }
+
+    @Test func threeSuppressionsInARowWarnOnce() {
+        let r = rig()
+        let c = counting(r)
+        echoed(r, q1, at: 0)
+        echoed(r, q2, at: 10)
+        #expect(c.warned() == 0)
+        echoed(r, q3, at: 20)
+        #expect(c.suppressed() == 3)
+        #expect(c.warned() == 1)
+        echoed(r, "How do you handle conflict?", at: 30)
+        #expect(c.warned() == 1)
+    }
+
+    @Test func triggerBreaksTheStreak() {
+        let r = rig()
+        let c = counting(r)
+        echoed(r, q1, at: 0)
+        echoed(r, q2, at: 10)
+        r.say(.them, q3, at: 20); r.observe()
+        r.advance(to: 22)
+        #expect(r.fired == [q3])
+        echoed(r, "How do you handle conflict?", at: 50)
+        echoed(r, "Where do you see yourself in five years?", at: 60)
+        #expect(c.suppressed() == 4)
+        #expect(c.warned() == 0)
+    }
+
+    @Test func resetStartsANewListeningSession() {
+        let r = rig()
+        let c = counting(r)
+        echoed(r, q1, at: 0)
+        echoed(r, q2, at: 10)
+        echoed(r, q3, at: 20)
+        #expect(c.warned() == 1)
+        r.ctl.reset()
+        echoed(r, "How do you handle conflict?", at: 30)
+        echoed(r, "Where do you see yourself in five years?", at: 40)
+        #expect(c.warned() == 1)
+        echoed(r, "What did you learn from that?", at: 50)
+        #expect(c.warned() == 2)
+    }
 }

@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var listen: ListenController?
     private var autoMode: AutoModeController?
     private var autoTimer: Timer?
+    /// Cached `Settings.autoMode` (refreshed in `syncAutoMode()`), so segments don't decode settings.
+    private var autoModeOn = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
@@ -48,8 +50,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.app.info("auto: question detected (\(question.count, privacy: .public) chars)")
                 self?.askWhatToSay(auto: true)
             }
+            autoMode.onSuppressedByMe = { Log.app.info("auto: suppressed by me speech") }
+            autoMode.onLikelyEcho = { [weak overlay] in
+                // Not shown over a hidden overlay (auto never reveals it); it's there when shown.
+                overlay?.showCard(StatusCard(title: "Auto mode is hearing you talk over them",
+                    message: "Use headphones — your mic is picking up the call audio."), reveal: false)
+            }
+            autoModeOn = store.load().autoMode
             listen.onSegmentApplied = { [weak self, weak listen, weak autoMode] _ in
-                guard let self, let listen, self.settingsStore?.load().autoMode == true else { return }
+                guard let self, let listen, self.autoModeOn else { return }
                 autoMode?.observe(listen.transcript)
             }
             listen.onPhaseChanged = { [weak self] in self?.syncAutoMode() }
@@ -113,7 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Ticks the auto-mode controller only while listening with auto mode on.
     @MainActor
     private func syncAutoMode() {
-        let on = settingsStore?.load().autoMode == true && listen?.isActive == true
+        autoModeOn = settingsStore?.load().autoMode == true
+        let on = autoModeOn && listen?.isActive == true
         if on, autoTimer == nil {
             Log.app.info("auto mode on")
             let timer = Timer(timeInterval: 0.25, target: self, selector: #selector(autoTick), userInfo: nil, repeats: true)
