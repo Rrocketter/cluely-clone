@@ -27,6 +27,8 @@ public struct ClaudeAPIBackend: ModelBackend {
                 "cache_control": .obj(["type": .string("ephemeral")]),
             ])]),
             "messages": .array(r.messages.map(encode)),
+            // Automatic caching: the breakpoint follows the last cacheable block, so history is cached too.
+            "cache_control": .obj(["type": .string("ephemeral")]),
             "thinking": .obj([
                 "type": .string("adaptive"),
                 "block_binding": .obj(["prefix_mismatch_behavior": .string("drop_block")]),

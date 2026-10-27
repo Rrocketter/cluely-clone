@@ -76,6 +76,13 @@ struct ClaudeAPIRequestTests {
         #expect(body.contains(#""system":[{"type":"text","text":"S","cache_control":{"type":"ephemeral"}}]"#))
     }
 
+    @Test func historyIsAutoCached() throws {
+        let b = try bodyObject(try ClaudeAPIBackend.makeURLRequest(request([ChatMessage(role: .user, content: [.text("hi")])]), apiKey: "k"))
+        let cache = try #require(b["cache_control"] as? [String: Any])
+        #expect(cache.count == 1)
+        #expect(cache["type"] as? String == "ephemeral")
+    }
+
     @Test func bodyFields() throws {
         let req = try ClaudeAPIBackend.makeURLRequest(request([ChatMessage(role: .user, content: [.text("hi")])]), apiKey: "sk-test")
         let b = try bodyObject(req)

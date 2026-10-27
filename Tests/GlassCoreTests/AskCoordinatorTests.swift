@@ -268,8 +268,9 @@ struct SolveCodeTests {
         fake.conts[1].finish()
         await c.currentTask?.value
         #expect(c.state == .done(text: "```py\nx\n```", auto: false))
+        // The routing paragraph was sent but isn't kept: history shows the ask answered by the code.
         #expect(c.session.messages == [
-            ChatMessage(role: .user, content: [.text("q"), .text(PromptPreset.solveRouting)]),
+            ChatMessage(role: .user, content: [.text("q")]),
             assistantMsg("```py\nx\n```"),
         ])
     }
@@ -295,6 +296,11 @@ struct SolveCodeTests {
         await c.currentTask?.value
         #expect(c.state == .done(text: "Hello", auto: false))
         #expect(fake.requests.count == 1)
+        // An ordinary answer keeps the user turn exactly as sent (its replayed thinking matches it).
+        #expect(c.session.messages == [
+            ChatMessage(role: .user, content: [.text("q"), .text(PromptPreset.solveRouting)]),
+            assistantMsg("Hello"),
+        ])
     }
 
     @Test func emptyRewrittenProblemFails() async {

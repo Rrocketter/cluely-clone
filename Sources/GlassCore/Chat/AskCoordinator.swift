@@ -55,6 +55,7 @@ public final class AskCoordinator {
         let s = settings()
         let system = PromptBuilder.system(settings: s)
         if system != session.system { session = ChatSession(system: system) }
+        let original = content
         let content = solveCode ? content + [.text(PromptPreset.solveRouting)] : content
         let userMessage = ChatMessage(role: .user, content: content)
         let request = ModelRequest(system: session.system, messages: session.messages + [userMessage], model: s.model, effort: s.effort, workspaceID: s.workspaceID)
@@ -64,6 +65,9 @@ public final class AskCoordinator {
             guard let me = self, me.generation == gen else { return }
             me.state = .streaming(text: "", auto: auto)
             do {
+                // An ordinary answer is stored with the turn exactly as sent; a solved one with the
+                // original ask, since its code didn't answer the routing paragraph.
+                var stored = content
                 guard var (text, assistant, stopReason) = try await me.consume(stream, gen: gen, onText: { t in
                     me.state = .streaming(text: solveCode ? Self.visible(t) : t, auto: auto)
                 }) else { return }
@@ -77,13 +81,14 @@ public final class AskCoordinator {
                     }) else { return }
                     (text, stopReason) = (solved.0, solved.2)
                     assistant = ChatMessage(role: .assistant, content: [.text(text)])
+                    stored = original
                 }
 
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     me.state = .failed(Self.emptyAnswerMessage)
                     return
                 }
-                me.session.appendUser(content)
+                me.session.appendUser(stored)
                 me.session.appendAssistant(assistant)
                 me.interruptedText = nil
                 let shown = stopReason == "max_tokens" ? text + Self.cutOffNote : text
