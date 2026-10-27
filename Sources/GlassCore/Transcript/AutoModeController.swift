@@ -26,13 +26,15 @@ public final class AutoModeController {
     public func observe(_ buffer: TranscriptBuffer) {
         let lines = buffer.lines
         let themSpeaking = lines.contains { $0.speaker == .them && !$0.isFinal }
-        let meSpeaking = lines.contains { $0.speaker == .me && !$0.isFinal }
+        // Mic noise that transcribes as bare punctuation ("me: .") is not a reply.
+        func isWords(_ l: TranscriptLine) -> Bool { !QuestionDetector.normalized(l.text).isEmpty }
+        let meSpeaking = lines.contains { $0.speaker == .me && !$0.isFinal && isWords($0) }
 
         guard let them = buffer.lastFinal(of: .them), QuestionDetector.isQuestion(them.text) else {
             pending = nil
             return
         }
-        if meSpeaking || (buffer.lastFinal(of: .me).map { $0.end > them.end } ?? false) {
+        if meSpeaking || (buffer.lastFinal(of: .me).map { isWords($0) && $0.end > them.end } ?? false) {
             pending = nil
             return
         }

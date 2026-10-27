@@ -70,6 +70,16 @@ struct OverlayRootView: View {
             }
             .buttonStyle(.borderless)
             .help("What should I say (⌘⇧Return)")
+            Button { model.onToggleAuto?() } label: {
+                Text("Auto")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(model.autoMode ? Color.white : Color.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(model.autoMode ? Color.accentColor : Color.secondary.opacity(0.2)))
+            }
+            .buttonStyle(.plain)
+            .help(model.autoMode ? "Auto mode on: answers questions it hears" : "Auto mode off")
             Button { model.onToggleListen?() } label: {
                 Image(systemName: listen.isActive ? "mic.fill" : "mic")
                     .foregroundStyle(listen.isActive ? Color.red : Color.secondary)

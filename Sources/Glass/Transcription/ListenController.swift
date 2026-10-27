@@ -19,7 +19,9 @@ extension AudioSource {
 final class ListenController {
     enum Phase: Equatable { case idle, starting, listening, stopping }
 
-    private(set) var phase: Phase = .idle
+    private(set) var phase: Phase = .idle {
+        didSet { if phase != oldValue { onPhaseChanged?() } }
+    }
     /// Rolling transcript (30 min retention). Read `transcript.window(lastMinutes:now:)` for prompts.
     private(set) var transcript = TranscriptBuffer(mergeGap: 1.5, retention: 1800)
     /// Listening without the mic (denied): only "them" is transcribed.
@@ -30,6 +32,8 @@ final class ListenController {
     var isActive: Bool { phase != .idle }
     var hasTranscript: Bool { !transcript.lines.isEmpty }
 
+    /// Called on the main actor whenever `phase` changes.
+    @ObservationIgnored var onPhaseChanged: (() -> Void)?
     /// Called on the main actor after each segment is applied to `transcript`.
     @ObservationIgnored var onSegmentApplied: ((TranscriptSegment) -> Void)?
     /// Screen Recording (needed for system audio) is missing or was refused.

@@ -22,6 +22,8 @@ final class OverlayModel {
     var focusToken = 0
     /// Natural height of the expanded area's content, reported by the view.
     var contentHeight: CGFloat = 0
+    /// Mirrors `Settings.autoMode` (the "Auto" chip).
+    var autoMode = false
 
     @ObservationIgnored var onSubmit: ((String) -> Void)?
     @ObservationIgnored var onCancel: (() -> Void)?
@@ -29,6 +31,7 @@ final class OverlayModel {
     @ObservationIgnored var onOpenSettings: (() -> Void)?
     @ObservationIgnored var onToggleListen: (() -> Void)?
     @ObservationIgnored var onSay: (() -> Void)?
+    @ObservationIgnored var onToggleAuto: (() -> Void)?
 }
 
 @MainActor
@@ -44,6 +47,8 @@ final class OverlayController {
         get { model.onSay }
         set { model.onSay = newValue }
     }
+    /// Auto mode was switched from the overlay chip (already saved).
+    var onAutoModeChanged: (() -> Void)?
     var onOpenSettings: (() -> Void)? {
         didSet { model.onOpenSettings = onOpenSettings }
     }
@@ -90,6 +95,15 @@ final class OverlayController {
         model.onCancel = { [weak self] in self?.hide() }
         model.onNewSession = { [weak self] in self?.newSession() }
         model.onToggleListen = { [weak listen] in listen?.toggle() }
+        model.autoMode = settings.autoMode
+        model.onToggleAuto = { [weak self] in
+            guard let self else { return }
+            var s = self.settingsStore.load()
+            s.autoMode.toggle()
+            self.settingsStore.save(s)
+            self.model.autoMode = s.autoMode
+            self.onAutoModeChanged?()
+        }
         panel.onCancel = { [weak self] in self?.hide() }
 
         let nc = NotificationCenter.default
@@ -130,6 +144,11 @@ final class OverlayController {
     /// Applies the saved opacity immediately (Settings slider).
     func applyOpacity() {
         panel.alphaValue = CGFloat(settingsStore.load().overlayOpacity)
+    }
+
+    /// Re-reads `autoMode` after Settings changed it, so the chip follows.
+    func syncAutoMode() {
+        model.autoMode = settingsStore.load().autoMode
     }
 
     func hide() {

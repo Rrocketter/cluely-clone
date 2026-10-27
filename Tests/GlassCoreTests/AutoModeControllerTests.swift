@@ -85,6 +85,14 @@ import Foundation
         #expect(r.fired == [q1, "What is your biggest weakness?"])
     }
 
+    @Test func punctuationOnlyMeNoiseIsNotAReply() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.say(.me, ".", at: 0.5); r.observe()
+        r.advance(to: 1.5)
+        #expect(r.fired == [q1])
+    }
+
     @Test func volatileOnlyDoesNotFire() {
         let r = rig()
         r.say(.them, q1, final: false, at: 0); r.observe()

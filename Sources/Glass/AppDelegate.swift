@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var inFlightQuestion: String?
     /// Live listening + rolling transcript (`listen.transcript`), for what-should-I-say and auto mode.
     private(set) var listen: ListenController?
+    private var autoMode: AutoModeController?
+    private var autoTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
@@ -39,6 +41,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsStore = store
             self.permissions = permissions
             self.listen = listen
+            let autoMode = AutoModeController()
+            self.autoMode = autoMode
+            autoMode.onTrigger = { [weak self] question in
+                Log.app.info("auto: question detected (\(question.count, privacy: .public) chars)")
+                self?.askWhatToSay(auto: true)
+            }
+            listen.onSegmentApplied = { [weak self, weak listen, weak autoMode] _ in
+                guard let self, let listen, self.settingsStore?.load().autoMode == true else { return }
+                autoMode?.observe(listen.transcript)
+            }
+            listen.onPhaseChanged = { [weak self] in self?.syncAutoMode() }
+            overlay.onAutoModeChanged = { [weak self] in self?.syncAutoMode() }
             listen.onWillStart = { [weak overlay] in overlay?.show() }
             listen.onCard = { [weak overlay] card in overlay?.showCard(card) }
             listen.onNeedsScreenRecording = { [weak self] in self?.showScreenRecordingCard(requestFirst: true) }
@@ -48,7 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 store: store, keychain: keychain,
                 applyHotkeys: { [weak self] in self?.applyHotkeys() ?? [:] },
                 pauseHotkeys: { [weak self] in self?.hotkeys?.unregisterAll() },
-                applyOverlay: { [weak overlay] in overlay?.applyOpacity() }
+                applyOverlay: { [weak self, weak overlay] in
+                    overlay?.applyOpacity()
+                    overlay?.syncAutoMode()
+                    self?.syncAutoMode()
+                }
             )
             self.settingsWindow = settingsWindow
             overlay.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
@@ -90,6 +108,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+
+    /// Ticks the auto-mode controller only while listening with auto mode on.
+    @MainActor
+    private func syncAutoMode() {
+        let on = settingsStore?.load().autoMode == true && listen?.isActive == true
+        if on, autoTimer == nil {
+            Log.app.info("auto mode on")
+            autoTimer = Timer.scheduledTimer(timeInterval: 0.25, target: self, selector: #selector(autoTick), userInfo: nil, repeats: true)
+        } else if !on, autoTimer != nil {
+            Log.app.info("auto mode off")
+            autoTimer?.invalidate()
+            autoTimer = nil
+            autoMode?.reset()
+        }
+    }
+
+    @MainActor @objc private func autoTick() { autoMode?.tick() }
 
     /// (Re)registers the saved hotkeys; returns the failures.
     @MainActor
@@ -178,14 +213,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// "What should I say": the last few minutes of transcript (plus an optional screenshot) go to
     /// the model. Never takes focus; a failed screenshot doesn't block the answer.
     @MainActor
-    private func askWhatToSay() {
+    private func askWhatToSay(auto: Bool = false) {
         guard let overlay, let coordinator, let permissions, let listen, let settingsStore else { return }
+        if auto {
+            // Never interrupt an answer or capture the user asked for.
+            if case .streaming(_, auto: false) = coordinator.state {
+                Log.app.info("auto: skipped, a requested answer is streaming")
+                return
+            }
+            if captureTask != nil {
+                Log.app.info("auto: skipped, a capture is in flight")
+                return
+            }
+        }
         captureTask?.cancel()
         captureTask = nil
         inFlightQuestion = nil
         overlay.setCapturing(false)
         let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
         guard let key, !key.isEmpty else {
+            if auto { Log.app.error("auto: no API key"); return }
             overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key.",
                 actionTitle: "Open Settings", action: { [weak self] in self?.settingsWindow?.show() }))
             return
@@ -194,18 +241,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let transcript = listen.transcript.window(lastMinutes: settings.transcriptMinutes, now: .now)
         let withScreenshot = settings.includeScreenshotInSay && permissions.screenRecordingGranted()
         guard withScreenshot || !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            if auto { Log.app.info("auto: nothing heard"); return }
             overlay.showCard(StatusCard(title: "Nothing heard yet", message: "Start Listen first."))
             return
         }
         let center = overlay.panelCenter
         func send(_ jpeg: Data?) {
             guard let content = PromptBuilder.userContent(kind: .say, screenshot: jpeg, transcript: transcript, minutes: settings.transcriptMinutes) else {
+                if auto { return }
                 overlay.showCard(StatusCard(title: "Nothing heard yet", message: "Start Listen first."))
                 return
             }
-            Log.app.info("say: \(transcript.count, privacy: .public) transcript chars, screenshot: \(jpeg != nil, privacy: .public)")
+            Log.app.info("say: \(transcript.count, privacy: .public) transcript chars, screenshot: \(jpeg != nil, privacy: .public), auto: \(auto, privacy: .public)")
             overlay.clearCard()
-            coordinator.ask(content)
+            if auto { overlay.show() } // without focus
+            coordinator.ask(content, auto: auto)
         }
         guard withScreenshot else { send(nil); return }
         overlay.setCapturing(true)

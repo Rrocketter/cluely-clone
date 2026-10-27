@@ -141,3 +141,18 @@ Start/stop listening with the mic button in the overlay bar or the menu item "St
   Result:
 - [ ] (c) Settings: turn on "Include screenshot in What should I say", press ⌘⇧Return: still answers; with Screen Recording revoked it answers from the transcript alone.
   Result:
+
+### Task 17: Auto mode
+
+Turn on Settings › Listen › Auto mode, or the "Auto" chip in the overlay bar (the two stay in sync). The chip is blue when on. Auto answers are marked "auto" and the overlay never takes focus. `make run ARGS="--debug-listen"` starts listening at launch.
+
+- [ ] (a) Auto on, listening, play `say -v Samantha "So, can you walk me through a project you're proud of?"`: one answer starts about 1.2 s after the speech ends (log: `auto: question detected`, then `say: ... auto: true`).
+  Result: observed ~1.3 s after the final transcript line; the first trigger after launch then waited ~5.8 s before the `say:` line (first Keychain read of the session), a second question 50 s later started within 15 ms.
+- [ ] (b) Play `say -v Samantha "That sounds great."`: nothing fires.
+  Result: no auto log lines.
+- [ ] (c) Ask the same question again within 20 s, or a different one: no second trigger until 20 s have passed since the last one; the same question is never repeated.
+  Result: not run by hand (covered by unit tests).
+- [ ] (d) Press the Auto chip with Settings open: the Settings toggle follows after reopening Settings; toggling in Settings moves the chip. Stopping listening or turning auto off stops the 0.25 s timer (logs `auto mode off`).
+  Result:
+- [ ] (e) While a ⌘⇧Return or screenshot answer is still streaming, a detected question does not replace it. With no API key or nothing heard, auto stays silent (no cards).
+  Result:
