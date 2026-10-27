@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var requestedScreenRecording = false
     private var captureTask: Task<Void, Never>?
     private var inFlightQuestion: String?
+    /// Live listening + rolling transcript (`listen.transcript`), for what-should-I-say and auto mode.
+    private(set) var listen: ListenController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
@@ -25,13 +27,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 backend: { ClaudeAPIBackend(apiKey: { try? keychain.get(account: Keychain.apiKeyAccount) }) },
                 settings: { store.load() }
             )
-            let overlay = OverlayController(settingsStore: store, coordinator: coordinator)
+            let permissions = PermissionsCoordinator()
+            let args = ProcessInfo.processInfo.arguments
+            let listen = ListenController(permissions: permissions, debugText: args.contains("--debug-listen"))
+            let overlay = OverlayController(settingsStore: store, coordinator: coordinator, listen: listen)
             overlay.onSubmitQuestion = { [weak self] text in
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 self?.askAboutScreen(question: trimmed.isEmpty ? nil : trimmed)
             }
             settingsStore = store
-            permissions = PermissionsCoordinator()
+            self.permissions = permissions
+            self.listen = listen
+            listen.onWillStart = { [weak overlay] in overlay?.show() }
+            listen.onCard = { [weak overlay] card in overlay?.showCard(card) }
+            listen.onNeedsScreenRecording = { [weak self] in self?.showScreenRecordingCard(requestFirst: true) }
             self.coordinator = coordinator
             self.overlay = overlay
             let settingsWindow = SettingsWindowController(
@@ -42,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             self.settingsWindow = settingsWindow
             overlay.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
-            menuBar = MenuBarController(overlay: overlay, onOpenSettings: { [weak settingsWindow] in settingsWindow?.show() })
+            menuBar = MenuBarController(overlay: overlay, listen: listen, onOpenSettings: { [weak settingsWindow] in settingsWindow?.show() })
 
             Log.app.info("Glass \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) launched")
             overlay.show()
@@ -59,8 +68,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 overlay.showCard(StatusCard(title: "Some shortcuts aren't available", message: lines.joined(separator: "\n")))
             }
-            if ProcessInfo.processInfo.arguments.contains("--debug-audio-probe") {
-                menuBar?.runAudioProbe()
+            // --debug-listen: start listening at launch and log recognized text publicly.
+            // --debug-listen-stop-after N: also stop after N seconds.
+            if args.contains("--debug-listen") {
+                listen.start()
+                if let i = args.firstIndex(of: "--debug-listen-stop-after"), i + 1 < args.count, let secs = Double(args[i + 1]) {
+                    Task { @MainActor [weak listen] in
+                        try? await Task.sleep(for: .seconds(secs))
+                        listen?.stop()
+                    }
+                }
             }
         }
     }
@@ -84,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.askAboutScreen(question: question)
             case .say:
                 Log.app.info("say hotkey (not built yet)")
-                overlay.showCard(StatusCard(title: "Say", message: "Live listening isn't built yet."))
+                overlay.showCard(StatusCard(title: "Say", message: "What should I say isn't built yet."))
             }
         }
     }
@@ -158,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         overlay.showCard(StatusCard(
             title: "Screen Recording needed",
-            message: "Glass needs Screen Recording to see your screen. After enabling it, quit and reopen Glass.",
+            message: "Glass needs Screen Recording to see your screen and hear call audio. After enabling it, quit and reopen Glass.",
             actionTitle: "Open System Settings",
             action: { [permissions] in permissions.openSystemSettings(.screenRecording) }
         ))

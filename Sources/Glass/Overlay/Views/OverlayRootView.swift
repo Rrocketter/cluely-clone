@@ -5,11 +5,14 @@ import GlassCore
 struct OverlayRootView: View {
     @Bindable var model: OverlayModel
     var coordinator: AskCoordinator
+    var listen: ListenController
     @FocusState private var fieldFocused: Bool
 
     private static let bottomID = "overlay-bottom"
 
-    private var isExpanded: Bool { coordinator.state != .idle || model.card != nil }
+    private var isExpanded: Bool {
+        coordinator.state != .idle || model.card != nil || listen.isActive || listen.hasTranscript
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,12 +59,14 @@ struct OverlayRootView: View {
                     model.onSubmit?(model.question)
                 }
                 .onExitCommand { model.onCancel?() }
-            Toggle(isOn: .constant(false)) {
-                Image(systemName: "mic")
+            Button { model.onToggleListen?() } label: {
+                Image(systemName: listen.isActive ? "mic.fill" : "mic")
+                    .foregroundStyle(listen.isActive ? Color.red : Color.secondary)
+                    .frame(width: 22, height: 22)
             }
-            .toggleStyle(.button)
-            .disabled(true)
-            .help("Listening arrives in a later update")
+            .buttonStyle(.borderless)
+            .disabled(listen.phase == .stopping)
+            .help(listen.isActive ? "Stop listening" : "Start listening")
             Circle()
                 .fill(statusColor)
                 .frame(width: 9, height: 9)
@@ -99,6 +104,9 @@ struct OverlayRootView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let card = model.card {
                 StatusCardView(card: card, onDismiss: { model.card = nil })
+            }
+            if listen.isActive || listen.hasTranscript {
+                TranscriptView(listen: listen)
             }
             if let partial = coordinator.interruptedText {
                 InterruptedAnswerView(text: partial).id(partial)

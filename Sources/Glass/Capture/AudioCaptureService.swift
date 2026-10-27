@@ -10,6 +10,8 @@ enum AudioCaptureError: Error { case noDisplay }
 /// each converted to 16 kHz mono Float32.
 final class AudioCaptureService: NSObject, SCStreamOutput, SCStreamDelegate {
     var onBuffer: ((AudioSource, AVAudioPCMBuffer) -> Void)?
+    /// The stream stopped on its own (permission revoked, display gone, …). Any thread.
+    var onStop: ((Error) -> Void)?
 
     private var stream: SCStream?
     private let queue = DispatchQueue(label: "glass.audio.capture")
@@ -68,6 +70,7 @@ final class AudioCaptureService: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         Log.audio.error("stream stopped with error: \(error.localizedDescription, privacy: .public)")
+        onStop?(error)
     }
 
     // MARK: Conversion (runs on `queue`)
@@ -111,40 +114,5 @@ final class AudioCaptureService: NSObject, SCStreamOutput, SCStreamDelegate {
             return nil
         }
         return output.frameLength > 0 ? output : nil
-    }
-}
-
-/// Collects RMS stats per source for the debug probe.
-final class AudioProbeStats {
-    struct Stat { var max: Float = 0; var sum: Float = 0; var count = 0 }
-    private let lock = NSLock()
-    private var stats: [AudioSource: Stat] = [:]
-    private var windows: [AudioSource: (sum: Float, n: Int)] = [:]
-
-    func add(_ source: AudioSource, _ buffer: AVAudioPCMBuffer) {
-        guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-        var acc: Float = 0
-        for i in 0..<Int(buffer.frameLength) { acc += data[i] * data[i] }
-        let rms = (acc / Float(buffer.frameLength)).squareRoot()
-        lock.lock(); defer { lock.unlock() }
-        var s = stats[source] ?? Stat()
-        s.max = Swift.max(s.max, rms); s.sum += rms; s.count += 1
-        stats[source] = s
-        var w = windows[source] ?? (0, 0)
-        w.sum += rms; w.n += 1
-        windows[source] = w
-    }
-
-    /// Mean RMS since the last call; resets the window.
-    func drainWindow(_ source: AudioSource) -> (mean: Float, n: Int) {
-        lock.lock(); defer { lock.unlock() }
-        let w = windows[source] ?? (0, 0)
-        windows[source] = (0, 0)
-        return (w.n > 0 ? w.sum / Float(w.n) : 0, w.n)
-    }
-
-    func summary(_ source: AudioSource) -> Stat {
-        lock.lock(); defer { lock.unlock() }
-        return stats[source] ?? Stat()
     }
 }

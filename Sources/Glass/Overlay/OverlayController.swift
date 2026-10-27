@@ -27,6 +27,7 @@ final class OverlayModel {
     @ObservationIgnored var onCancel: (() -> Void)?
     @ObservationIgnored var onNewSession: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
+    @ObservationIgnored var onToggleListen: (() -> Void)?
 }
 
 @MainActor
@@ -44,6 +45,7 @@ final class OverlayController {
 
     private let settingsStore: SettingsStore
     private let coordinator: AskCoordinator
+    private let listen: ListenController
     private let model = OverlayModel()
     private let panel: OverlayPanel
     /// Top-anchored compact frame (x, top edge, width); the panel grows downward from it.
@@ -61,9 +63,10 @@ final class OverlayController {
     private var lastShape: (expanded: Bool, more: Bool, card: Bool) = (false, false, false)
     private var animateUntil: Date = .distantPast
 
-    init(settingsStore: SettingsStore, coordinator: AskCoordinator) {
+    init(settingsStore: SettingsStore, coordinator: AskCoordinator, listen: ListenController) {
         self.settingsStore = settingsStore
         self.coordinator = coordinator
+        self.listen = listen
         let settings = settingsStore.load()
         anchor = Self.restoredAnchor(settings.overlayFrame)
         panel = OverlayPanel(contentRect: anchor)
@@ -71,7 +74,7 @@ final class OverlayController {
         panel.alphaValue = CGFloat(settings.overlayOpacity)
         lastSetFrame = panel.frame
 
-        let host = NSHostingView(rootView: OverlayRootView(model: model, coordinator: coordinator))
+        let host = NSHostingView(rootView: OverlayRootView(model: model, coordinator: coordinator, listen: listen))
         // The controller sizes the panel; the hosting view must not impose its own size on it.
         host.sizingOptions = []
         host.frame = panel.contentView?.bounds ?? .zero
@@ -81,6 +84,7 @@ final class OverlayController {
         model.onSubmit = { [weak self] text in self?.submit(text) }
         model.onCancel = { [weak self] in self?.hide() }
         model.onNewSession = { [weak self] in self?.newSession() }
+        model.onToggleListen = { [weak listen] in listen?.toggle() }
         panel.onCancel = { [weak self] in self?.hide() }
 
         let nc = NotificationCenter.default
@@ -174,6 +178,7 @@ final class OverlayController {
         model.card = nil
         model.moreExpanded = false
         coordinator.newSession()
+        listen.clearTranscript()
         Log.app.info("new session")
     }
 
@@ -225,7 +230,7 @@ final class OverlayController {
     }
 
     private var isExpanded: Bool {
-        coordinator.state != .idle || model.card != nil
+        coordinator.state != .idle || model.card != nil || listen.isActive || listen.hasTranscript
     }
 
     private func targetHeight() -> CGFloat {

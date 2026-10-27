@@ -27,6 +27,8 @@ Launch with `make run` (since Task 10 the overlay shows at launch; the spike's `
 
 Launch with `make run ARGS="--debug-audio-probe"` (or Debug > Audio probe (10 s)). Play a YouTube video and talk for the 10 s. Watch `make logs`.
 
+(The audio probe and its Debug menu were removed in Task 15; live listen covers the same ground, see M3.)
+
 - [ ] (a) Without Screen Recording granted: log shows "screen recording not granted", status menu first item shows a message with an "Open System Settings…" item, no crash or alert.
   Result:
 - [ ] (b) With permissions granted: `probe summary them` meanRMS/maxRMS > 0.01 while the video plays.
@@ -106,4 +108,25 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
 - [ ] (z) Backend "Claude CLI" is disabled (coming soon); Launch at login is disabled; empty model field reverts to claude-sonnet-5-5 on commit.
   Result:
 - [ ] (aa) Settings window is hidden from screen share / `screencapture -x`.
+  Result:
+
+## M3: Live listen (Task 15)
+
+Start/stop listening with the mic button in the overlay bar or the menu item "Start Listening" / "Stop Listening". `make run ARGS="--debug-listen"` starts listening at launch and logs recognized text (public) under category `listen`; add `--debug-listen-stop-after 30` to stop automatically. Watch with `make logs` or `/usr/bin/log show --last 2m --info --predicate 'subsystem == "com.rrocketter.glass"'`. Use headphones on real calls: with speakers, the mic can pick up their voice and transcribe it as "me".
+
+- [ ] (a) Play a YouTube interview clip and press the mic button: the overlay expands, the mic icon turns red, "them" lines appear on the left (gray) within about 1 s of each phrase; in-progress words are dimmed and firm up when final. Typing focus stays in the app you were in (when started from the menu).
+  Result:
+- [ ] (b) Speak: "me" lines appear on the right (blue). Only the last ~8 lines show; a long monologue shows its newest words with a leading "…".
+  Result:
+- [ ] (c) Memory: listen for 10 minutes with a clip playing. Activity Monitor shows Glass under 300 MB and roughly flat (not climbing minute over minute).
+  Result:
+- [ ] (d) Stop listening (mic button or menu): the macOS recording indicator (menu bar purple/orange dot and Control Center entry for Glass) disappears within a second or two. The transcript stays visible until "New session", which clears it.
+  Result:
+- [ ] (e) Microphone denied (System Settings › Privacy › Microphone, Glass off): start listening → "them" still transcribes, and a banner "Mic off — only their side is transcribed" with "Open System Settings" (opens the Microphone pane) shows while listening.
+  Result:
+- [ ] (f) Screen Recording revoked: start listening → "Screen Recording needed" card with "Open System Settings"; nothing starts (no recording indicator).
+  Result:
+- [ ] (g) First use on a Mac without the speech model (or a new English locale): a "Downloading speech model" card with a progress bar shows, and transcription starts when it finishes. (On this dev Mac the model was already present; registration took ~1 s and no card showed.)
+  Result:
+- [ ] (h) Zoom/Teams call: their voice transcribes as "them" and yours as "me"; the overlay (with transcript) is not visible in the screen share.
   Result:
