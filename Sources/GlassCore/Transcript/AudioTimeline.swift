@@ -63,6 +63,9 @@ public struct AudioTimeline: Sendable {
 
 /// Helpers for the overlay's live transcript view.
 public enum TranscriptDisplay {
+    /// Lines to show: fewer while an answer is showing, so the transcript can't push it out of view.
+    public static func lineCount(answerShowing: Bool) -> Int { answerShowing ? 2 : 8 }
+
     /// The last `count` lines.
     public static func recent(_ lines: [TranscriptLine], count: Int) -> [TranscriptLine] {
         Array(lines.suffix(count))

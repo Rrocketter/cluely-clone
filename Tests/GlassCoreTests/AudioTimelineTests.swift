@@ -91,6 +91,11 @@ private let t0 = Date(timeIntervalSince1970: 2_000_000)
         #expect(TranscriptDisplay.tail("abcdefghij", maxCharacters: 4) == "…ghij")
     }
 
+    @Test func fewerLinesWhileAnAnswerShows() {
+        #expect(TranscriptDisplay.lineCount(answerShowing: false) == 8)
+        #expect(TranscriptDisplay.lineCount(answerShowing: true) == 2)
+    }
+
     @Test func recentLinesKeepsLastN() {
         let d = Date()
         let lines = (0..<12).map { TranscriptLine(speaker: .them, text: "\($0)", start: d, end: d, isFinal: true) }

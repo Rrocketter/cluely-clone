@@ -1,16 +1,15 @@
 import SwiftUI
 import GlassCore
 
-/// Live transcript: the last ~8 lines, newest at the bottom. "them" left/gray, "me" right/blue,
+/// Live transcript: the last `maxLines` lines (8, or 2 under an answer), newest at the bottom. "them" left/gray, "me" right/blue,
 /// volatile text dimmed. Long lines show their tail so the newest words stay in view.
 struct TranscriptView: View {
     var listen: ListenController
-
-    private static let maxLines = 8
+    var maxLines: Int
     private static let maxCharacters = 280
 
     var body: some View {
-        let lines = TranscriptDisplay.recent(listen.transcript.lines, count: Self.maxLines)
+        let lines = TranscriptDisplay.recent(listen.transcript.lines, count: maxLines)
         VStack(alignment: .leading, spacing: 6) {
             if let progress = listen.downloadProgress {
                 downloadCard(progress)

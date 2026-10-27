@@ -8,7 +8,12 @@ struct OverlayRootView: View {
     var listen: ListenController
     @FocusState private var fieldFocused: Bool
 
+    private static let topID = "overlay-top"
     private static let bottomID = "overlay-bottom"
+
+    /// While an answer (or its error) shows, it sits above a 2-line transcript and the view stays
+    /// on its top, so live speech can't push it out of view.
+    private var answerShowing: Bool { coordinator.state != .idle }
 
     private var isExpanded: Bool {
         coordinator.state != .idle || model.card != nil || listen.isActive || listen.hasTranscript
@@ -22,6 +27,7 @@ struct OverlayRootView: View {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
                         VStack(spacing: 0) {
+                            Color.clear.frame(height: 0).id(Self.topID)
                             content
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
@@ -31,9 +37,10 @@ struct OverlayRootView: View {
                         }
                     }
                     .scrollIndicators(.automatic)
-                    // Follow the stream once it outgrows the 600 pt cap.
-                    .onChange(of: coordinator.state) { _, state in
-                        if case .streaming = state { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    // Jump to the answer's top when one appears or a new one starts; never follow its end.
+                    .onChange(of: coordinator.state) { old, state in
+                        let starting = if case .streaming(let text, _) = state { text.isEmpty } else { false }
+                        if state != .idle, old == .idle || starting { proxy.scrollTo(Self.topID, anchor: .top) }
                     }
                     // Follow the live transcript while no answer is showing.
                     .onChange(of: listen.transcript.lines.last) { _, _ in
@@ -126,32 +133,13 @@ struct OverlayRootView: View {
             if let card = model.card {
                 StatusCardView(card: card, onDismiss: { model.card = nil })
             }
+            if answerShowing { answer }
             if listen.isActive || listen.hasTranscript {
-                TranscriptView(listen: listen)
+                TranscriptView(listen: listen, maxLines: TranscriptDisplay.lineCount(answerShowing: answerShowing))
             }
-            if let partial = coordinator.interruptedText {
-                InterruptedAnswerView(text: partial).id(partial)
-            }
-            switch coordinator.state {
-            case .idle:
-                EmptyView()
-            case .streaming(let text, let auto):
-                AnswerView(text: text, auto: auto, interrupted: false, streaming: true, moreExpanded: $model.moreExpanded)
-            case .done(let text, let auto):
-                AnswerView(text: text, auto: auto, interrupted: false, streaming: false, moreExpanded: $model.moreExpanded)
-            case .interrupted(let text) where coordinator.interruptedText != text:
-                AnswerView(text: text, auto: false, interrupted: true, streaming: false, moreExpanded: $model.moreExpanded)
-            case .interrupted:
-                EmptyView() // already shown above as the interrupted partial
-            case .failed(let message):
-                let needsKey = message.localizedCaseInsensitiveContains("API key")
-                StatusCardView(card: StatusCard(
-                    title: "Request failed", message: message,
-                    actionTitle: needsKey ? "Open Settings" : nil,
-                    action: needsKey ? { model.onOpenSettings?() } : nil
-                ), onDismiss: { coordinator.dismissError() })
-            }
-            if coordinator.session.turnCount >= 20 {
+            if !answerShowing { answer }
+            // Hidden while listening: clicking it mid-call would only reset the chat anyway.
+            if coordinator.session.turnCount >= 20, !listen.isActive {
                 HStack(spacing: 8) {
                     Text("Long session — start fresh?")
                         .font(.caption)
@@ -160,6 +148,33 @@ struct OverlayRootView: View {
                         .controlSize(.small)
                 }
             }
+        }
+    }
+
+    /// The interrupted partial (if any) and the current answer or its error. No wrapper stack:
+    /// the rows join `content`'s VStack, so an idle (empty) answer adds no spacing.
+    @ViewBuilder private var answer: some View {
+        if let partial = coordinator.interruptedText {
+            InterruptedAnswerView(text: partial).id(partial)
+        }
+        switch coordinator.state {
+        case .idle:
+            EmptyView()
+        case .streaming(let text, let auto):
+            AnswerView(text: text, auto: auto, interrupted: false, streaming: true, moreExpanded: $model.moreExpanded)
+        case .done(let text, let auto):
+            AnswerView(text: text, auto: auto, interrupted: false, streaming: false, moreExpanded: $model.moreExpanded)
+        case .interrupted(let text) where coordinator.interruptedText != text:
+            AnswerView(text: text, auto: false, interrupted: true, streaming: false, moreExpanded: $model.moreExpanded)
+        case .interrupted:
+            EmptyView() // already shown above as the interrupted partial
+        case .failed(let message):
+            let needsKey = message.localizedCaseInsensitiveContains("API key")
+            StatusCardView(card: StatusCard(
+                title: "Request failed", message: message,
+                actionTitle: needsKey ? "Open Settings" : nil,
+                action: needsKey ? { model.onOpenSettings?() } : nil
+            ), onDismiss: { coordinator.dismissError() })
         }
     }
 }
