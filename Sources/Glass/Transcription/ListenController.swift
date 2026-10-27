@@ -89,6 +89,11 @@ final class ListenController {
         Task {
             await pending?.value
             await self.teardown()
+            // Finals from the engines' finalize were queued on main before teardown returned;
+            // drop whatever volatile text never became final once they have landed.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.transcript.dropVolatiles() }
+            }
             self.phase = .idle
             self.micOff = false
             Log.listen.info("listen stopped")
@@ -146,7 +151,9 @@ final class ListenController {
                 }
                 engine.onError = { [weak self] error in
                     DispatchQueue.main.async {
-                        MainActor.assumeIsolated { self?.fail(gen, title: "Transcription stopped", error: error) }
+                        MainActor.assumeIsolated {
+                            self?.fail(gen, title: "Transcription stopped", error: error, hint: "Toggle Listen to restart.")
+                        }
                     }
                 }
                 engines[speaker] = engine
@@ -159,7 +166,9 @@ final class ListenController {
             capture.onBuffer = { source, buffer in routes[source.speaker]?.append(buffer) }
             capture.onStop = { [weak self] error in
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self?.fail(gen, title: "Listening stopped", error: error) }
+                    MainActor.assumeIsolated {
+                        self?.fail(gen, title: "Listening stopped", error: error, hint: "Toggle Listen to restart.")
+                    }
                 }
             }
             self.capture = capture
@@ -201,10 +210,11 @@ final class ListenController {
         onSegmentApplied?(segment)
     }
 
-    private func fail(_ gen: Int, title: String, error: Error) {
+    private func fail(_ gen: Int, title: String, error: Error, hint: String? = nil) {
         guard gen == generation, phase == .starting || phase == .listening else { return }
         Log.listen.error("\(title, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        onCard?(StatusCard(title: title, message: error.localizedDescription))
+        let message = [error.localizedDescription, hint].compactMap { $0 }.joined(separator: " ")
+        onCard?(StatusCard(title: title, message: message))
         stop()
     }
 }

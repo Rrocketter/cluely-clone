@@ -131,4 +131,14 @@ private func seg(_ sp: Speaker, _ text: String, final: Bool, _ s: TimeInterval, 
         #expect(b.lastFinal(of: .them)?.text == "b")
         #expect(b.lastFinal(of: .me)?.text == "m")
     }
+
+    @Test func dropVolatilesKeepsFinalsOnly() {
+        var b = TranscriptBuffer()
+        b.apply(seg(.them, "final words", final: true, 0, 2))
+        b.apply(seg(.them, "pending", final: false, 3, 4))
+        b.apply(seg(.me, "yeah", final: false, 3, 4))
+        b.dropVolatiles()
+        #expect(b.lines.map(\.text) == ["final words"])
+        #expect(b.lines.allSatisfy { $0.isFinal })
+    }
 }

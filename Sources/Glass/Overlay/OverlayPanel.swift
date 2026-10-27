@@ -21,6 +21,10 @@ final class OverlayPanel: NSPanel {
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         hidesOnDeactivate = false
+        // Clicks on buttons (mic, copy, dismiss, ...) don't make the panel key, so they never take
+        // typing from the app in front. Text fields still do (needsPanelToBecomeKey), and
+        // makeKeyAndOrderFront (Cmd-Shift-Space, menu Show) is unaffected.
+        becomesKeyOnlyIfNeeded = true
         canHide = false // survives NSApp.hide when Settings closes
         isMovableByWindowBackground = true
         isOpaque = false
@@ -35,6 +39,16 @@ final class OverlayPanel: NSPanel {
         effect.layer?.cornerRadius = 14
         effect.layer?.masksToBounds = true
         contentView = effect
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        Log.overlay.info("panel became key")
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        Log.overlay.info("panel resigned key")
     }
 
     override func cancelOperation(_ sender: Any?) {

@@ -88,6 +88,12 @@ public struct TranscriptBuffer: Sendable {
             .joined(separator: "\n")
     }
 
+    /// Drops pending (volatile) text for both speakers, e.g. when listening stops.
+    public mutating func dropVolatiles() {
+        volatileThem = nil
+        volatileMe = nil
+    }
+
     public func lastFinal(of speaker: Speaker) -> TranscriptLine? {
         finals.last { $0.speaker == speaker }
     }

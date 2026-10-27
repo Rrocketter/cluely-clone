@@ -7,11 +7,15 @@ import GlassCore
 enum TranscriptionError: LocalizedError {
     case unsupportedLocale
     case noAudioFormat
+    case endedUnexpectedly
+    case stalled
 
     var errorDescription: String? {
         switch self {
         case .unsupportedLocale: return "On-device speech recognition isn't available for this language on this Mac."
         case .noAudioFormat: return "The speech recognizer didn't offer an audio format."
+        case .endedUnexpectedly: return "The speech recognizer stopped on its own."
+        case .stalled: return "The speech recognizer stopped keeping up with the audio."
         }
     }
 }
@@ -35,6 +39,9 @@ final class SpeechAnalyzerEngine: TranscriptionEngine, @unchecked Sendable {
     private var timeline = AudioTimeline()
     private var framesFed: Int64 = 0
     private var dropped = 0
+    private var consecutiveDrops = 0
+    /// `onError` fired once already for this run.
+    private var reportedFailure = false
 
     private var analyzer: SpeechAnalyzer?
     private var resultsTask: Task<Void, Never>?
@@ -43,6 +50,8 @@ final class SpeechAnalyzerEngine: TranscriptionEngine, @unchecked Sendable {
     /// Up to ~10 s of capture buffers wait for the analyzer; beyond that new audio is dropped
     /// rather than growing memory without bound.
     private static let maxQueuedBuffers = 500
+    /// This many drops in a row (~6 s of audio) means the analyzer has stalled.
+    private static let stallDrops = 300
 
     // MARK: Model
 
@@ -108,16 +117,24 @@ final class SpeechAnalyzerEngine: TranscriptionEngine, @unchecked Sendable {
             self.framesFed = 0
             self.converter = nil
             self.converterInput = nil
+            self.dropped = 0
+            self.consecutiveDrops = 0
+            self.reportedFailure = false
         }
         resultsTask = Task.detached { [weak self] in
             do {
                 for try await result in transcriber.results {
                     self?.handle(result)
                 }
+                // The stream ended. Fine after stop(); otherwise the engine died quietly.
+                if let self, self.lock.withLock({ self.continuation != nil }) {
+                    Log.listen.error("\(speaker.rawValue, privacy: .public) results ended unexpectedly")
+                    self.reportFailure(TranscriptionError.endedUnexpectedly)
+                }
             } catch is CancellationError {
             } catch {
                 Log.listen.error("\(speaker.rawValue, privacy: .public) results failed: \(error.localizedDescription, privacy: .public)")
-                self?.onError?(error)
+                self?.reportFailure(error)
             }
         }
         try await analyzer.start(inputSequence: stream)
@@ -132,12 +149,18 @@ final class SpeechAnalyzerEngine: TranscriptionEngine, @unchecked Sendable {
         let start = CMTime(value: framesFed, timescale: CMTimeScale(format.sampleRate))
         switch continuation.yield(AnalyzerInput(buffer: converted, bufferStartTime: start)) {
         case .enqueued:
+            consecutiveDrops = 0
             framesFed += Int64(converted.frameLength)
             timeline.append(duration: Double(converted.frameLength) / format.sampleRate, receivedAt: Date())
         case .dropped:
             dropped += 1
+            consecutiveDrops += 1
             if dropped == 1 || dropped % 100 == 0 {
                 Log.listen.error("\(self.speaker.rawValue, privacy: .public) analyzer behind; dropped \(self.dropped, privacy: .public) buffers")
+            }
+            if consecutiveDrops == Self.stallDrops {
+                Log.listen.error("\(self.speaker.rawValue, privacy: .public) analyzer stalled (\(Self.stallDrops, privacy: .public) drops in a row)")
+                reportFailureLocked(TranscriptionError.stalled)
             }
         case .terminated:
             break
@@ -168,6 +191,17 @@ final class SpeechAnalyzerEngine: TranscriptionEngine, @unchecked Sendable {
     }
 
     // MARK: Private
+
+    private func reportFailure(_ error: Error) {
+        lock.withLock { reportFailureLocked(error) }
+    }
+
+    /// Fires `onError` at most once per run, and never after stop() (caller holds `lock`).
+    private func reportFailureLocked(_ error: Error) {
+        guard continuation != nil, !reportedFailure else { return }
+        reportedFailure = true
+        onError?(error)
+    }
 
     private func handle(_ result: SpeechTranscriber.Result) {
         let text = String(result.text.characters)

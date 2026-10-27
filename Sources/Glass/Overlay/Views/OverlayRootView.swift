@@ -35,6 +35,10 @@ struct OverlayRootView: View {
                     .onChange(of: coordinator.state) { _, state in
                         if case .streaming = state { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                     }
+                    // Follow the live transcript while no answer is showing.
+                    .onChange(of: listen.transcript.lines.last) { _, _ in
+                        if coordinator.state == .idle { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    }
                 }
             }
         }
