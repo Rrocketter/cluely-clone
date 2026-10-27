@@ -80,6 +80,16 @@ private func seg(_ sp: Speaker, _ text: String, final: Bool, _ s: TimeInterval, 
         #expect(b.window(lastMinutes: 1, now: t0.addingTimeInterval(500)) == "")
     }
 
+    @Test func windowIncludeVolatileAddsPendingLines() {
+        var b = TranscriptBuffer()
+        b.apply(seg(.them, "recent", final: true, 100, 120))
+        b.apply(seg(.them, "what is your experience", final: false, 150, 160))
+        let now = t0.addingTimeInterval(200)
+        #expect(b.window(lastMinutes: 3, now: now) == "them: recent")
+        #expect(b.window(lastMinutes: 3, now: now, includeVolatile: true) == "them: recent\nthem: what is your experience")
+        #expect(b.window(lastMinutes: 1, now: t0.addingTimeInterval(500), includeVolatile: true) == "")
+    }
+
     @Test func windowBoundaryInclusive() {
         var b = TranscriptBuffer()
         b.apply(seg(.them, "edge", final: true, 0, 20))

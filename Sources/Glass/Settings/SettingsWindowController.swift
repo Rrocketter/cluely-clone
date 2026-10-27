@@ -65,6 +65,7 @@ final class SettingsModel {
         guard !key.isEmpty else { return false }
         do {
             try keychain.set(key, account: Keychain.apiKeyAccount)
+            APIKeyCache.shared.invalidate()
             hasKey = true
             keyMessage = "Saved ✓"
             Log.app.info("api key saved")
@@ -79,6 +80,7 @@ final class SettingsModel {
     func removeKey() {
         do {
             try keychain.delete(account: Keychain.apiKeyAccount)
+            APIKeyCache.shared.invalidate()
             hasKey = false
             keyMessage = "Key removed"
             Log.app.info("api key removed")

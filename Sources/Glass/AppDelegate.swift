@@ -25,8 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SettingsWindowController.installMainMenu()
             let store = SettingsStore()
             let keychain = Keychain()
+            APIKeyCache.shared.warm()
             let coordinator = AskCoordinator(
-                backend: { ClaudeAPIBackend(apiKey: { try? keychain.get(account: Keychain.apiKeyAccount) }) },
+                backend: { ClaudeAPIBackend(apiKey: { APIKeyCache.shared.get() }) },
                 settings: { store.load() }
             )
             let permissions = PermissionsCoordinator()
@@ -162,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureTask = nil
         inFlightQuestion = nil
         overlay.setCapturing(false)
-        let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
+        let key = APIKeyCache.shared.get()
         guard let key, !key.isEmpty else {
             overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key.",
                 actionTitle: "Open Settings", action: { [weak self] in self?.settingsWindow?.show() }))
@@ -230,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureTask = nil
         inFlightQuestion = nil
         overlay.setCapturing(false)
-        let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
+        let key = APIKeyCache.shared.get()
         guard let key, !key.isEmpty else {
             if auto { Log.app.error("auto: no API key"); return }
             overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key.",
@@ -238,18 +239,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let settings = settingsStore.load()
-        let transcript = listen.transcript.window(lastMinutes: settings.transcriptMinutes, now: .now)
+        let transcript = listen.transcript.window(lastMinutes: settings.transcriptMinutes, now: .now, includeVolatile: true)
         let withScreenshot = settings.includeScreenshotInSay && permissions.screenRecordingGranted()
         guard withScreenshot || !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if auto { Log.app.info("auto: nothing heard"); return }
-            overlay.showCard(StatusCard(title: "Nothing heard yet", message: "Start Listen first."))
+            showNothingHeard()
             return
         }
         let center = overlay.panelCenter
         func send(_ jpeg: Data?) {
             guard let content = PromptBuilder.userContent(kind: .say, screenshot: jpeg, transcript: transcript, minutes: settings.transcriptMinutes) else {
                 if auto { return }
-                overlay.showCard(StatusCard(title: "Nothing heard yet", message: "Start Listen first."))
+                showNothingHeard()
                 return
             }
             Log.app.info("say: \(transcript.count, privacy: .public) transcript chars, screenshot: \(jpeg != nil, privacy: .public), auto: \(auto, privacy: .public)")
@@ -271,6 +272,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if jpeg == nil { Log.app.error("say: screenshot failed; asking with transcript only") }
             send(jpeg)
         }
+    }
+
+    /// Skipped while an answer is streaming (the card would sit next to it); that answer stays as is.
+    @MainActor
+    private func showNothingHeard() {
+        guard let overlay, let coordinator, let listen else { return }
+        if case .streaming = coordinator.state { return }
+        overlay.showCard(StatusCard(title: "Nothing heard yet",
+            message: listen.isActive ? "Listening, nothing transcribed yet." : "Start Listen first."))
     }
 
     @MainActor

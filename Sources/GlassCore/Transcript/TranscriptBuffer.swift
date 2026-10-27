@@ -79,10 +79,11 @@ public struct TranscriptBuffer: Sendable {
         finals + [volatileThem, volatileMe].compactMap { $0 }
     }
 
-    /// Finals only, ending within the last `lastMinutes` of `now`, one `"speaker: text"` per line.
-    public func window(lastMinutes: Int, now: Date) -> String {
+    /// Finals (plus pending volatile lines when `includeVolatile`), ending within the last
+    /// `lastMinutes` of `now`, one `"speaker: text"` per line.
+    public func window(lastMinutes: Int, now: Date, includeVolatile: Bool = false) -> String {
         let cutoff = now.addingTimeInterval(-TimeInterval(lastMinutes) * 60)
-        return finals
+        return (includeVolatile ? lines : finals)
             .filter { $0.end >= cutoff }
             .map { "\($0.speaker.rawValue): \($0.text)" }
             .joined(separator: "\n")
