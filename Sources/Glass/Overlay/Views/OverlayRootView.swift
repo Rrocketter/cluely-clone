@@ -63,6 +63,13 @@ struct OverlayRootView: View {
                     model.onSubmit?(model.question)
                 }
                 .onExitCommand { model.onCancel?() }
+            Button { model.onSay?() } label: {
+                Image(systemName: "text.bubble")
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.borderless)
+            .help("What should I say (⌘⇧Return)")
             Button { model.onToggleListen?() } label: {
                 Image(systemName: listen.isActive ? "mic.fill" : "mic")
                     .foregroundStyle(listen.isActive ? Color.red : Color.secondary)

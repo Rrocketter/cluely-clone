@@ -28,6 +28,7 @@ final class OverlayModel {
     @ObservationIgnored var onNewSession: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
     @ObservationIgnored var onToggleListen: (() -> Void)?
+    @ObservationIgnored var onSay: (() -> Void)?
 }
 
 @MainActor
@@ -39,6 +40,10 @@ final class OverlayController {
     private static let transitionWindow: TimeInterval = 0.3
 
     var onSubmitQuestion: ((String) -> Void)?
+    var onSay: (() -> Void)? {
+        get { model.onSay }
+        set { model.onSay = newValue }
+    }
     var onOpenSettings: (() -> Void)? {
         didSet { model.onOpenSettings = onOpenSettings }
     }
@@ -160,6 +165,8 @@ final class OverlayController {
         guard let question, pendingQuestion() == question else { return }
         model.question = ""
     }
+
+    func clearCard() { model.card = nil }
 
     /// Shows a lightweight "capturing" state (status dot) and clears any card while true.
     func setCapturing(_ on: Bool) {

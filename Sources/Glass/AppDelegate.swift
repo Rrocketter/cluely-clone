@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let args = ProcessInfo.processInfo.arguments
             let listen = ListenController(permissions: permissions, debugText: args.contains("--debug-listen"))
             let overlay = OverlayController(settingsStore: store, coordinator: coordinator, listen: listen)
+            overlay.onSay = { [weak self] in self?.askWhatToSay() }
             overlay.onSubmitQuestion = { [weak self] text in
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 self?.askAboutScreen(question: trimmed.isEmpty ? nil : trimmed)
@@ -72,6 +73,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // --debug-listen-stop-after N: also stop after N seconds.
             if args.contains("--debug-listen") {
                 listen.start()
+                // --debug-say-after N: fire the say flow once after N seconds.
+                if let i = args.firstIndex(of: "--debug-say-after"), i + 1 < args.count, let secs = Double(args[i + 1]) {
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .seconds(secs))
+                        self?.overlay?.show()
+                        self?.askWhatToSay()
+                    }
+                }
                 if let i = args.firstIndex(of: "--debug-listen-stop-after"), i + 1 < args.count, let secs = Double(args[i + 1]) {
                     Task { @MainActor [weak listen] in
                         try? await Task.sleep(for: .seconds(secs))
@@ -100,8 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 overlay.show()
                 self.askAboutScreen(question: question)
             case .say:
-                Log.app.info("say hotkey (not built yet)")
-                overlay.showCard(StatusCard(title: "Say", message: "What should I say isn't built yet."))
+                overlay.show()
+                self.askWhatToSay()
             }
         }
     }
@@ -163,6 +172,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.app.error("screenshot failed: \(error.localizedDescription, privacy: .public)")
                 overlay.showCard(StatusCard(title: "Screenshot failed", message: error.localizedDescription))
             }
+        }
+    }
+
+    /// "What should I say": the last few minutes of transcript (plus an optional screenshot) go to
+    /// the model. Never takes focus; a failed screenshot doesn't block the answer.
+    @MainActor
+    private func askWhatToSay() {
+        guard let overlay, let coordinator, let permissions, let listen, let settingsStore else { return }
+        captureTask?.cancel()
+        captureTask = nil
+        inFlightQuestion = nil
+        overlay.setCapturing(false)
+        let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
+        guard let key, !key.isEmpty else {
+            overlay.showCard(StatusCard(title: "API key needed", message: "Add your Anthropic API key in Settings › API key.",
+                actionTitle: "Open Settings", action: { [weak self] in self?.settingsWindow?.show() }))
+            return
+        }
+        let settings = settingsStore.load()
+        let transcript = listen.transcript.window(lastMinutes: settings.transcriptMinutes, now: .now)
+        let withScreenshot = settings.includeScreenshotInSay && permissions.screenRecordingGranted()
+        guard withScreenshot || !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            overlay.showCard(StatusCard(title: "Nothing heard yet", message: "Start Listen first."))
+            return
+        }
+        let center = overlay.panelCenter
+        func send(_ jpeg: Data?) {
+            guard let content = PromptBuilder.userContent(kind: .say, screenshot: jpeg, transcript: transcript, minutes: settings.transcriptMinutes) else {
+                overlay.showCard(StatusCard(title: "Nothing heard yet", message: "Start Listen first."))
+                return
+            }
+            Log.app.info("say: \(transcript.count, privacy: .public) transcript chars, screenshot: \(jpeg != nil, privacy: .public)")
+            overlay.clearCard()
+            coordinator.ask(content)
+        }
+        guard withScreenshot else { send(nil); return }
+        overlay.setCapturing(true)
+        captureTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    overlay.setCapturing(false)
+                    captureTask = nil
+                }
+            }
+            let jpeg = try? await screenshots.captureJPEG(displayContaining: center)
+            guard !Task.isCancelled else { return }
+            if jpeg == nil { Log.app.error("say: screenshot failed; asking with transcript only") }
+            send(jpeg)
         }
     }
 

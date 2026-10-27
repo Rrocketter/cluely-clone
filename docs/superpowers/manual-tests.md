@@ -75,7 +75,7 @@ Launch with `make run`. The overlay shows at launch, top-center of the main scre
   Result:
 - [ ] (n) ⌘⇧←/→ in TextEdit still select text (not hijacked by Glass).
   Result:
-- [ ] (o) ⌘⇧S shows the overlay (see Task 12 for the ask flow); ⌘⇧Return shows "Live listening isn't built yet". After ⌘⇧S (and ⌘⇧Return) while typing in TextEdit, typing still goes to TextEdit and the menu bar still says TextEdit.
+- [ ] (o) ⌘⇧S shows the overlay (see Task 12 for the ask flow); ⌘⇧Return asks what to say (see Task 16). After ⌘⇧S (and ⌘⇧Return) while typing in TextEdit, typing still goes to TextEdit and the menu bar still says TextEdit.
   Result:
 - [ ] (p) If another app owns a combo, launch shows a "Some shortcuts aren't available" card naming the action and shortcut. No Accessibility prompt appears for hotkeys.
   Result:
@@ -129,4 +129,15 @@ Start/stop listening with the mic button in the overlay bar or the menu item "St
 - [ ] (g) First use on a Mac without the speech model (or a new English locale): a "Downloading speech model" card with a progress bar shows, and transcription starts when it finishes. (On this dev Mac the model was already present; registration took ~1 s and no card showed.)
   Result:
 - [ ] (h) Zoom/Teams call: their voice transcribes as "them" and yours as "me"; the overlay (with transcript) is not visible in the screen share.
+  Result:
+
+### Task 16: What should I say
+
+`make run ARGS="--debug-listen --debug-say-after 14"` starts listening and fires the say flow once after 14 s (no hotkey needed).
+
+- [ ] (a) Play a clip where someone asks a question, press ⌘⇧Return (or the speech-bubble button in the bar): a usable bullet answer streams in within a few seconds. The overlay never takes focus.
+  Result: via `--debug-say-after` with `say -v Samantha "So tell me, what's your experience with distributed systems?"`: transcript "them: So tell me, what's your experience with distributed systems?" captured (66 chars); full bullet answer in 3.6 s (empty resume, so it used [placeholders] and a closing note). Hotkey and button not pressed by hand.
+- [ ] (b) Press it with nothing heard (fresh launch, no listening): card "Nothing heard yet" / "Start Listen first.".
+  Result:
+- [ ] (c) Settings: turn on "Include screenshot in What should I say", press ⌘⇧Return: still answers; with Screen Recording revoked it answers from the transcript alone.
   Result:
