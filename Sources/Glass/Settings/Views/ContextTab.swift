@@ -51,6 +51,7 @@ private struct ContextEditor: View {
         .onDisappear { commit() }
         .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in commit() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in commit() }
     }
 
     private func commit() {
