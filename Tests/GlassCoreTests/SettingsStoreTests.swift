@@ -66,6 +66,21 @@ struct SettingsStoreTests {
         #expect(store.load().workspaceID == "wrkspc_abc")
     }
 
+    @Test func contextRoundTripsAndOldSettingsDecode() {
+        let (d, name) = suite()
+        defer { d.removePersistentDomain(forName: name) }
+        d.set(Data(#"{"model":"x"}"#.utf8), forKey: "glass.settings")
+        let store = SettingsStore(defaults: d)
+        var s = store.load()
+        #expect(s.resumeContext == "")
+        #expect(s.companyContext == "")
+        s.resumeContext = "R"
+        s.companyContext = "C"
+        store.save(s)
+        #expect(store.load().resumeContext == "R")
+        #expect(store.load().companyContext == "C")
+    }
+
     @Test func badValueKeepsOtherKeys() {
         let (d, name) = suite()
         defer { d.removePersistentDomain(forName: name) }

@@ -21,7 +21,11 @@ public struct ClaudeAPIBackend: ModelBackend {
             "model": .string(r.model),
             "max_tokens": .number(Double(r.maxTokens)),
             "stream": .bool(true),
-            "system": .string(r.system),
+            "system": .array([.obj([
+                "type": .string("text"),
+                "text": .string(r.system),
+                "cache_control": .obj(["type": .string("ephemeral")]),
+            ])]),
             "messages": .array(r.messages.map(encode)),
             "thinking": .obj([
                 "type": .string("adaptive"),

@@ -60,7 +60,17 @@ public enum AskKind: Equatable, Sendable {
 public enum PromptBuilder {
     public static func system(settings: Settings) -> String {
         let text = settings.presetTexts[settings.selectedPreset] ?? PromptPreset.builtIn(settings.selectedPreset)
-        return text + "\n\n" + PromptPreset.formatSuffix
+        var parts = [text]
+        let resume = settings.resumeContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !resume.isEmpty {
+            parts.append("My background (resume). Use it for anything about my experience, and never invent experience that isn't in it:\n<resume>\n" + resume + "\n</resume>")
+        }
+        let company = settings.companyContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !company.isEmpty {
+            parts.append("The company and role I'm interviewing for. Tailor answers to it:\n<company>\n" + company + "\n</company>")
+        }
+        parts.append(PromptPreset.formatSuffix)
+        return parts.joined(separator: "\n\n")
     }
 
     /// nil = nothing to send.

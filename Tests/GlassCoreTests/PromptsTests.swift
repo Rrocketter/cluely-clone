@@ -11,6 +11,34 @@ struct PromptsTests {
         #expect(PromptPreset.formatSuffix == "Be as brief as possible: no preamble, no restating the question, no closing remarks. If the answer is code, reply with only the optimal solution in one fenced code block and nothing else. Otherwise give 2–4 terse bullet points; add a line containing only --- and then detail only if it is essential.")
     }
 
+    @Test func systemWithoutContextUnchanged() {
+        let s = Settings()
+        #expect(PromptBuilder.system(settings: s) == PromptPreset.builtIn(s.selectedPreset) + "\n\n" + PromptPreset.formatSuffix)
+    }
+
+    @Test func systemIncludesResumeThenCompanyBeforeFormatSuffix() throws {
+        var s = Settings()
+        s.resumeContext = " R \n"
+        s.companyContext = "C"
+        let sys = PromptBuilder.system(settings: s)
+        let r = try #require(sys.range(of: "<resume>\nR\n</resume>"))
+        let c = try #require(sys.range(of: "<company>\nC\n</company>"))
+        #expect(r.upperBound <= c.lowerBound)
+        #expect(sys.hasSuffix(PromptPreset.formatSuffix))
+        #expect(sys.hasPrefix(PromptPreset.builtIn(s.selectedPreset) + "\n\nMy background (resume). Use it for anything about my experience, and never invent experience that isn't in it:\n<resume>"))
+        #expect(sys.contains("</resume>\n\nThe company and role I'm interviewing for. Tailor answers to it:\n<company>"))
+    }
+
+    @Test func whitespaceOnlyContextIsOmitted() {
+        var s = Settings()
+        s.resumeContext = "  \n"
+        s.companyContext = "\t "
+        let sys = PromptBuilder.system(settings: s)
+        #expect(!sys.contains("<resume>"))
+        #expect(!sys.contains("<company>"))
+        #expect(sys == PromptBuilder.system(settings: Settings()))
+    }
+
     @Test func systemUsesOverride() {
         var s = Settings()
         s.selectedPreset = .sales

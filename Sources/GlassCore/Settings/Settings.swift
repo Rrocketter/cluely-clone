@@ -21,13 +21,15 @@ public struct Settings: Codable, Equatable, Sendable {
     public var overlayFrame: CGRect? = nil
     public var transcriptionEngine: String = "speechAnalyzer"
     public var workspaceID: String = ""                  // "" = key is workspace-scoped; else sent as anthropic-workspace-id
+    public var resumeContext: String = ""                // pasted/imported resume, sent in the system prompt
+    public var companyContext: String = ""               // company, role, job description notes
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case backend, model, effort, cliPath, hotkeys, overlayOpacity, presetTexts, selectedPreset
         case transcriptMinutes, includeScreenshotInSay, autoMode, launchAtLogin, overlayFrame
-        case transcriptionEngine, workspaceID
+        case transcriptionEngine, workspaceID, resumeContext, companyContext
     }
 
     /// Stored bindings win; actions missing from them fall back to the defaults.
@@ -55,5 +57,7 @@ public struct Settings: Codable, Equatable, Sendable {
         overlayFrame = (try? c.decodeIfPresent(CGRect.self, forKey: .overlayFrame)) ?? d.overlayFrame
         transcriptionEngine = (try? c.decodeIfPresent(String.self, forKey: .transcriptionEngine)) ?? d.transcriptionEngine
         workspaceID = (try? c.decodeIfPresent(String.self, forKey: .workspaceID)) ?? d.workspaceID
+        resumeContext = (try? c.decodeIfPresent(String.self, forKey: .resumeContext)) ?? d.resumeContext
+        companyContext = (try? c.decodeIfPresent(String.self, forKey: .companyContext)) ?? d.companyContext
     }
 }

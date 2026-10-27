@@ -69,13 +69,22 @@ struct ClaudeAPIRequestTests {
         #expect(try ClaudeAPIBackend.makeURLRequest(r, apiKey: "k").value(forHTTPHeaderField: "anthropic-workspace-id") == "wrkspc_abc")
     }
 
+    @Test func systemIsCachedTextBlock() throws {
+        let r = ModelRequest(system: "S", messages: [], model: "m", effort: .low)
+        let req = try ClaudeAPIBackend.makeURLRequest(r, apiKey: "k")
+        let body = String(decoding: try #require(req.httpBody), as: UTF8.self)
+        #expect(body.contains(#""system":[{"type":"text","text":"S","cache_control":{"type":"ephemeral"}}]"#))
+    }
+
     @Test func bodyFields() throws {
         let req = try ClaudeAPIBackend.makeURLRequest(request([ChatMessage(role: .user, content: [.text("hi")])]), apiKey: "sk-test")
         let b = try bodyObject(req)
         #expect(b["stream"] as? Bool == true)
         #expect(b["model"] as? String == "claude-sonnet-5-5")
         #expect(b["max_tokens"] as? Int == 16000)
-        #expect(b["system"] as? String == "You are Glass.")
+        let system = try #require(b["system"] as? [[String: Any]])
+        #expect(system.count == 1)
+        #expect(system[0]["text"] as? String == "You are Glass.")
         #expect(b["fallbacks"] as? String == "default")
         let thinking = try #require(b["thinking"] as? [String: Any])
         #expect(thinking["type"] as? String == "adaptive")

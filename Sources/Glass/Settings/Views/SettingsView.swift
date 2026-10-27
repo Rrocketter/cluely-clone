@@ -10,6 +10,9 @@ struct SettingsView: View {
             GeneralTab(model: model)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(0)
+            ContextTab(model: model)
+                .tabItem { Label("Context", systemImage: "person.text.rectangle") }
+                .tag(3)
             HotkeysTab(model: model)
                 .tabItem { Label("Hotkeys", systemImage: "keyboard") }
                 .tag(1)
