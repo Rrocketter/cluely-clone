@@ -1,0 +1,112 @@
+import Testing
+import Foundation
+@testable import GlassCore
+
+@MainActor
+@Suite struct AutoModeControllerTests {
+    private let t0 = Date(timeIntervalSince1970: 1_000_000)
+    private let q1 = "So can you walk me through a project you are proud of?"
+
+    /// Injected clock, collected triggers and a transcript, driven by offsets from `t0`.
+    @MainActor final class Rig {
+        final class Clock { var now: Date; init(_ d: Date) { now = d } }
+        let t0: Date
+        let clock: Clock
+        var fired: [String] = []
+        var buffer = TranscriptBuffer()
+        let ctl: AutoModeController
+
+        init(t0: Date) {
+            self.t0 = t0
+            let clock = Clock(t0)
+            self.clock = clock
+            ctl = AutoModeController(now: { clock.now })
+            ctl.onTrigger = { [unowned self] in self.fired.append($0) }
+        }
+
+        func say(_ speaker: Speaker, _ text: String, final: Bool = true, at offset: TimeInterval) {
+            let d = t0.addingTimeInterval(offset)
+            buffer.apply(TranscriptSegment(speaker: speaker, text: text, isFinal: final, start: d, end: d))
+        }
+        func observe() { ctl.observe(buffer) }
+        func advance(to offset: TimeInterval) {
+            clock.now = t0.addingTimeInterval(offset)
+            ctl.tick()
+        }
+    }
+
+    private func rig() -> Rig { Rig(t0: t0) }
+
+    @Test func firesOnceAfterSilence() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.advance(to: 1.0)
+        #expect(r.fired.isEmpty)
+        r.advance(to: 1.3)
+        #expect(r.fired == [q1])
+        r.advance(to: 2.0)
+        #expect(r.fired.count == 1)
+    }
+
+    @Test func meReplyCancels() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.advance(to: 0.5)
+        r.say(.me, "Sure, so at my last job", at: 0.6); r.observe()
+        r.advance(to: 2.0)
+        #expect(r.fired.isEmpty)
+    }
+
+    @Test func volatileMeCancels() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.say(.me, "Sure", final: false, at: 0.5); r.observe()
+        r.advance(to: 2.0)
+        #expect(r.fired.isEmpty)
+    }
+
+    @Test func duplicateAndCooldown() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.advance(to: 1.3)
+        #expect(r.fired.count == 1)
+
+        // Same question again 5 s later: duplicate.
+        r.say(.them, q1, at: 5); r.observe()
+        r.advance(to: 7)
+        #expect(r.fired.count == 1)
+
+        // A different question at 10 s: inside the cooldown, so it waits.
+        r.say(.them, "What is your biggest weakness?", at: 10); r.observe()
+        r.advance(to: 12)
+        #expect(r.fired.count == 1)
+
+        r.advance(to: 21.5)
+        #expect(r.fired == [q1, "What is your biggest weakness?"])
+    }
+
+    @Test func volatileOnlyDoesNotFire() {
+        let r = rig()
+        r.say(.them, q1, final: false, at: 0); r.observe()
+        r.advance(to: 3)
+        #expect(r.fired.isEmpty)
+    }
+
+    @Test func moreSpeechRestartsSilence() {
+        let r = rig()
+        r.say(.them, "Tell me about your last project", at: 0); r.observe()
+        r.advance(to: 1.0)
+        r.say(.them, "and what you learned from it?", at: 1.1); r.observe()
+        r.advance(to: 1.5)
+        #expect(r.fired.isEmpty)
+        r.advance(to: 2.4)
+        #expect(r.fired == ["Tell me about your last project and what you learned from it?"])
+    }
+
+    @Test func nonQuestionDoesNotFire() {
+        let r = rig()
+        r.say(.them, "That sounds great.", at: 0); r.observe()
+        r.advance(to: 3)
+        #expect(r.fired.isEmpty)
+    }
+}
