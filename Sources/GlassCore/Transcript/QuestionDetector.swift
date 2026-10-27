@@ -10,14 +10,28 @@ public enum QuestionDetector {
 
     static let minWords = 4
 
-    /// A candidate ends with `?` or starts with an opener, and has at least 4 words. When the line
-    /// holds several sentences (merged speech), its last sentence is judged too, so "Thanks for
-    /// joining. Tell me about yourself" counts. Known false positive: "What a great day it is today".
+    /// A sentence is a candidate if it ends with `?` or starts with an opener, and has at least
+    /// 4 words. A line is a question if any of its sentences is. Known false positive:
+    /// "What a great day it is today".
     public static func isQuestion(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if matches(trimmed) { return true }
-        if let last = lastSentence(of: trimmed), last != trimmed { return matches(last) }
-        return false
+        sentences(text).contains(where: matches)
+    }
+
+    /// Splits at `.`, `?` and `!` followed by whitespace (or the end), keeping the punctuation.
+    public static func sentences(_ text: String) -> [String] {
+        var out: [String] = []
+        var cur = ""
+        let chars = Array(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        for (i, ch) in chars.enumerated() {
+            cur.append(ch)
+            if ".?!".contains(ch), i + 1 == chars.count || chars[i + 1].isWhitespace {
+                out.append(cur.trimmingCharacters(in: .whitespaces))
+                cur = ""
+            }
+        }
+        let rest = cur.trimmingCharacters(in: .whitespaces)
+        if !rest.isEmpty { out.append(rest) }
+        return out
     }
 
     /// Lowercased, punctuation stripped, whitespace collapsed (for duplicate checks).
@@ -29,19 +43,11 @@ public enum QuestionDetector {
         return String(kept).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func matches(_ text: String) -> Bool {
+    static func matches(_ text: String) -> Bool {
         let norm = normalized(text)
         let words = norm.split(separator: " ")
         guard words.count >= minWords else { return false }
         if text.hasSuffix("?") { return true }
         return openers.contains { norm == $0 || norm.hasPrefix($0 + " ") }
-    }
-
-    private static func lastSentence(of text: String) -> String? {
-        var body = Substring(text)
-        while let c = body.last, ".?!".contains(c) { body = body.dropLast() }
-        guard let idx = body.lastIndex(where: { ".?!".contains($0) }) else { return nil }
-        let tail = body[body.index(after: idx)...].trimmingCharacters(in: .whitespacesAndNewlines)
-        return tail.isEmpty ? nil : tail
     }
 }

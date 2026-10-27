@@ -12,8 +12,11 @@ public final class AutoModeController {
     private let now: () -> Date
 
     private var pending: String?
+    private var pendingLine = ""
     private var pendingSince = Date.distantPast
+    /// Normalized question sentence, and the normalized whole line it came from, at the last trigger.
     private var lastTriggeredKey: String?
+    private var lastTriggeredLine = ""
     private var lastTriggerAt: Date?
 
     public init(silence: TimeInterval = 1.2, cooldown: TimeInterval = 20, now: @escaping () -> Date = Date.init) {
@@ -30,7 +33,8 @@ public final class AutoModeController {
         func isWords(_ l: TranscriptLine) -> Bool { !QuestionDetector.normalized(l.text).isEmpty }
         let meSpeaking = lines.contains { $0.speaker == .me && !$0.isFinal && isWords($0) }
 
-        guard let them = buffer.lastFinal(of: .them), QuestionDetector.isQuestion(them.text) else {
+        guard let them = buffer.lastFinal(of: .them),
+              let question = newQuestion(in: them.text) else {
             pending = nil
             return
         }
@@ -38,14 +42,27 @@ public final class AutoModeController {
             pending = nil
             return
         }
-        if QuestionDetector.normalized(them.text) == lastTriggeredKey {
-            pending = nil
-            return
-        }
-        if pending != them.text || themSpeaking {
-            pending = them.text
+        if pending != question || themSpeaking {
+            pending = question
+            pendingLine = QuestionDetector.normalized(them.text)
             pendingSince = now()
         }
+    }
+
+    /// The last question among the sentences not already covered by the last trigger (a line that
+    /// merely grew after the trigger is the same question), skipping repeats of the triggered one.
+    private func newQuestion(in text: String) -> String? {
+        var covered = true
+        var accumulated = ""
+        var found: String?
+        for sentence in QuestionDetector.sentences(text) {
+            let norm = QuestionDetector.normalized(sentence)
+            accumulated += (accumulated.isEmpty ? "" : " ") + norm
+            if covered, !lastTriggeredLine.isEmpty, lastTriggeredLine.hasPrefix(accumulated) { continue }
+            covered = false
+            if QuestionDetector.matches(sentence), norm != lastTriggeredKey { found = sentence }
+        }
+        return found
     }
 
     /// Call about 4 times a second.
@@ -56,6 +73,7 @@ public final class AutoModeController {
         if let last = lastTriggerAt, t.timeIntervalSince(last) < cooldown { return }
         pending = nil
         lastTriggeredKey = QuestionDetector.normalized(text)
+        lastTriggeredLine = pendingLine
         lastTriggerAt = t
         onTrigger?(text)
     }

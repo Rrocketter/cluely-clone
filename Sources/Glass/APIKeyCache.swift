@@ -10,22 +10,29 @@ final class APIKeyCache: @unchecked Sendable {
     private let lock = NSLock()
     private var loaded = false
     private var value: String?
+    private var generation = 0
 
-    /// Cached key, reading the Keychain only on a miss.
+    /// Cached key, reading the Keychain only on a miss. Errors are not cached, and a read that
+    /// raced an `invalidate()` is returned but not stored.
     func get() -> String? {
         lock.lock()
         if loaded { defer { lock.unlock() }; return value }
+        let gen = generation
         lock.unlock()
-        let key = (try? Keychain().get(account: Keychain.apiKeyAccount)) ?? nil
+        let key: String?
+        do { key = try Keychain().get(account: Keychain.apiKeyAccount) } catch { return nil }
         lock.lock()
-        value = key
-        loaded = true
+        if gen == generation {
+            value = key
+            loaded = true
+        }
         lock.unlock()
         return key
     }
 
     func invalidate() {
         lock.lock()
+        generation += 1
         loaded = false
         value = nil
         lock.unlock()

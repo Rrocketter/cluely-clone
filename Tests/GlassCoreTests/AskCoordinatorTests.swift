@@ -42,6 +42,25 @@ func waitUntil(_ cond: () -> Bool) async {
 
 @MainActor
 struct AskCoordinatorTests {
+    @Test func manualAnswerFreshnessWindow() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        #expect(!c.manualAnswerIsFresh())
+        c.ask([.text("q")])
+        fake.conts[0].yield(.textDelta("A"))
+        fake.conts[0].yield(.completed(assistant: assistantMsg("A")))
+        fake.conts[0].finish()
+        await c.currentTask?.value
+        #expect(c.manualAnswerIsFresh())
+        #expect(!c.manualAnswerIsFresh(now: Date().addingTimeInterval(21)))
+        c.ask([.text("q2")], auto: true)
+        fake.conts[1].yield(.textDelta("B"))
+        fake.conts[1].yield(.completed(assistant: assistantMsg("B")))
+        fake.conts[1].finish()
+        await c.currentTask?.value
+        #expect(!c.manualAnswerIsFresh()) // the shown answer is an auto one now
+    }
+
     @Test func deltasAccumulateThenDone() async {
         let fake = FakeBackend(streams: 1)
         let c = AskCoordinator(backend: { fake }, settings: { Settings() })

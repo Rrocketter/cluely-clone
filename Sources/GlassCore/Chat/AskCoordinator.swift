@@ -16,6 +16,15 @@ public final class AskCoordinator {
     /// Partial text of the last ask superseded mid-stream; cleared when the next ask completes
     /// or on `newSession()`.
     public private(set) var interruptedText: String?
+    /// When the last user-requested (non-auto) answer finished.
+    @ObservationIgnored public private(set) var lastManualDoneAt: Date?
+
+    /// True while a finished user-requested answer is still showing and finished less than `window`
+    /// seconds ago (the user is probably reading it).
+    public func manualAnswerIsFresh(window: TimeInterval = 20, now: Date = Date()) -> Bool {
+        guard case .done(_, auto: false) = state, let t = lastManualDoneAt else { return false }
+        return now.timeIntervalSince(t) < window
+    }
 
     static let emptyAnswerMessage = "Claude returned an empty answer — try again or raise Effort in Settings."
     static let cutOffNote = "\n\n_(Answer was cut off.)_"
@@ -78,6 +87,7 @@ public final class AskCoordinator {
                 me.session.appendAssistant(assistant)
                 me.interruptedText = nil
                 let shown = stopReason == "max_tokens" ? text + Self.cutOffNote : text
+                if !auto { me.lastManualDoneAt = Date() }
                 me.state = .done(text: shown, auto: auto)
             } catch {
                 guard me.generation == gen, !Task.isCancelled else { return }

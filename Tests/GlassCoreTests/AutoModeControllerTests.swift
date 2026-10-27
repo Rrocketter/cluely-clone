@@ -93,6 +93,34 @@ import Foundation
         #expect(r.fired == [q1])
     }
 
+    @Test func continuationOfTriggeredLineDoesNotRefire() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.advance(to: 1.3)
+        #expect(r.fired == [q1])
+        r.say(.them, "Take your time.", at: 1.4); r.observe() // merges into the same line
+        r.advance(to: 30)
+        #expect(r.fired == [q1])
+    }
+
+    @Test func newQuestionInContinuationFiresAfterCooldown() {
+        let r = rig()
+        r.say(.them, q1, at: 0); r.observe()
+        r.advance(to: 1.3)
+        r.say(.them, "And what was your biggest challenge there?", at: 1.4); r.observe()
+        r.advance(to: 5)
+        #expect(r.fired.count == 1)
+        r.advance(to: 22)
+        #expect(r.fired == [q1, "And what was your biggest challenge there?"])
+    }
+
+    @Test func questionFollowedByStatementStillTriggers() {
+        let r = rig()
+        r.say(.them, "Can you walk me through your design? Take your time.", at: 0); r.observe()
+        r.advance(to: 1.3)
+        #expect(r.fired == ["Can you walk me through your design?"])
+    }
+
     @Test func volatileOnlyDoesNotFire() {
         let r = rig()
         r.say(.them, q1, final: false, at: 0); r.observe()

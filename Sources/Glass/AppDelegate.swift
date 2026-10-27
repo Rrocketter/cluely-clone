@@ -116,7 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let on = settingsStore?.load().autoMode == true && listen?.isActive == true
         if on, autoTimer == nil {
             Log.app.info("auto mode on")
-            autoTimer = Timer.scheduledTimer(timeInterval: 0.25, target: self, selector: #selector(autoTick), userInfo: nil, repeats: true)
+            let timer = Timer(timeInterval: 0.25, target: self, selector: #selector(autoTick), userInfo: nil, repeats: true)
+            RunLoop.main.add(timer, forMode: .common) // keeps ticking during menu tracking
+            autoTimer = timer
         } else if !on, autoTimer != nil {
             Log.app.info("auto mode off")
             autoTimer?.invalidate()
@@ -222,6 +224,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.app.info("auto: skipped, a requested answer is streaming")
                 return
             }
+            if coordinator.manualAnswerIsFresh() {
+                Log.app.info("auto: skipped, a requested answer finished less than 20 s ago")
+                return
+            }
             if captureTask != nil {
                 Log.app.info("auto: skipped, a capture is in flight")
                 return
@@ -255,7 +261,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             Log.app.info("say: \(transcript.count, privacy: .public) transcript chars, screenshot: \(jpeg != nil, privacy: .public), auto: \(auto, privacy: .public)")
             overlay.clearCard()
-            if auto { overlay.show() } // without focus
             coordinator.ask(content, auto: auto)
         }
         guard withScreenshot else { send(nil); return }
