@@ -9,7 +9,8 @@ public struct PromptPreset {
 
     /// Appended to screen asks: problems are rewritten for a second, text-only call.
     public static let solveRouting = """
-        If the screenshot shows one of these, don't answer it yourself. Reply with a first line containing only the matching tag, then a complete, self-contained prompt for an expert who can't see my screen, copying all text, code, options and examples exactly:
+        When reading the screenshot, distinguish the actual task from unrelated interface text such as browser chrome, notifications, and extension labels (including labels like “Practice Interview”). Ignore that unrelated interface text when identifying or rewriting the task. Preserve any task instructions or context that says the task is an interview, test, exam, or assessment; do not remove or misrepresent that context.
+        If the screenshot shows one of these, don't answer it yourself. Reply with a first line containing only the matching tag, then a complete, self-contained prompt for an expert who can't see my screen, copying all task text, code, options and examples exactly:
         \(solveTag):code>> a programming problem to solve (include the function or class signature, input and output format, constraints, and the language shown on screen, or Python if none)
         \(solveTag):mcq>> a multiple-choice question (include the question, every option with its label, and any code or figure it refers to)
         \(solveTag):review>> code to debug or check for issues (include the full code and any error output)
