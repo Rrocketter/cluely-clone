@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsStore = store
             self.permissions = permissions
             self.listen = listen
-            let autoMode = AutoModeController()
+            let autoMode = AutoModeController(silence: 0.6)
             self.autoMode = autoMode
             autoMode.onTrigger = { [weak self] question in
                 Log.app.info("auto: question detected (\(question.count, privacy: .public) chars)")

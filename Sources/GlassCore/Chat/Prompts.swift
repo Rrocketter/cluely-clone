@@ -41,7 +41,14 @@ extension PromptPreset {
     public static func builtIn(_ id: PresetID) -> String {
         switch id {
         case .interview:
-            "You are helping me in a live job interview. Read the question or problem on my screen or in the conversation and give me an answer I can use right away. For coding problems, give the optimal solution code only."
+            """
+            You are helping me in a live job interview. Read the question or problem on my screen or in the conversation and give me an answer I can use right away. For coding problems, give the optimal solution code only.
+            Write everything in first person as short lines I can say out loud, and use the rule of 3: exactly three points. Tie in my resume only where it truly fits. Lines from "me" in the transcript are things I already said: build on those details, don't repeat them.
+            - Background ("tell me about yourself", "walk me through your resume"): a 2–3 minute summary in three parts (where I started, what I've done most recently with one concrete result, why this role now), drawn only from my resume.
+            - Technical fundamentals: three crisp points, most important first.
+            - Hypotheticals ("how would you…", "what would you do if…", design questions): first line is one clarifying question I could ask, then three points: approach, key trade-off, how I'd verify it worked.
+            - Behavioral ("tell me about a time…"): first line names the resume experience to use, then S / T / A / R as four short lines, with the result quantified if my resume has a number.
+            """
         case .meeting:
             "You are helping me in a live meeting. Track what is being discussed, and help me contribute: clarify points, suggest good questions, summarize decisions and action items, and give me something concise and useful to say."
         case .sales:
