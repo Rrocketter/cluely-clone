@@ -5,3 +5,4 @@ build/
 .swiftpm/
 .worktrees/
 .claude/worktrees/
+.superpowers/
