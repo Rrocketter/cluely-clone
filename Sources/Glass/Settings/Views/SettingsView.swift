@@ -54,6 +54,7 @@ private struct GeneralTab: View {
                     }
                 }
                 SecureField(model.hasKey ? "Replace key" : "API key", text: $keyDraft)
+                    .textFieldStyle(.roundedBorder)
                     .focused($keyFocused)
                     .onSubmit(commitKey)
                     .onChange(of: keyFocused) { _, focused in if !focused { commitKey() } }
