@@ -295,6 +295,31 @@ struct CandidateSelectorTests {
         #expect(CandidateSelector.parseVerdict("") == nil)
     }
 
+    @Test func toolFailureIsUnavailableNotASyntaxError() {
+        func sh(_ script: String) -> SyntaxCheck {
+            ProcessSyntaxChecker.run(.init(executable: "/bin/sh", arguments: ["-c", script], fileExtension: nil,
+                                           syntaxErrorMarkers: ["SyntaxError"]), code: "", timeout: 5)
+        }
+        // A broken install (as seen live: node missing a dylib) must not reject valid code.
+        #expect(sh("echo 'dyld: Library not loaded: libllhttp.dylib' >&2; exit 1") == .unavailable)
+        #expect(sh("kill -ABRT $$") == .unavailable)
+        #expect(sh("echo 'SyntaxError: Unexpected token' >&2; exit 1") == .invalid("SyntaxError: Unexpected token"))
+        #expect(sh("exit 0") == .valid)
+    }
+
+    @Test func swiftToolchainFailureIsNotASyntaxError() async throws {
+        let checker = ProcessSyntaxChecker()
+        try #require(ProcessSyntaxChecker.command(for: "swift") != nil)
+        #expect(await checker.check(code: "let x = 1\n", language: "swift") == .valid)
+        guard case .invalid(let msg) = await checker.check(code: "func f( {\n", language: "swift") else {
+            Issue.record("expected a syntax error"); return
+        }
+        #expect(msg.contains(".swift:") && msg.contains("error:"))
+        let fake = ProcessSyntaxChecker.Command(executable: "/bin/sh", arguments: ["-c", "echo '<unknown>:0: error: unable to load standard library' >&2; exit 1"],
+                                                fileExtension: "swift", syntaxErrorMarkers: [".swift:"])
+        #expect(ProcessSyntaxChecker.run(fake, code: "", timeout: 5) == .unavailable)
+    }
+
     @Test func processCheckerParsesWithoutRunning() async throws {
         let checker = ProcessSyntaxChecker()
         try #require(ProcessSyntaxChecker.command(for: "python") != nil)

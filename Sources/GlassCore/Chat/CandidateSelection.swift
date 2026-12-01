@@ -158,6 +158,9 @@ public struct ProcessSyntaxChecker: SyntaxChecker {
         var arguments: [String]
         /// File extension when the tool needs a file; nil means the code goes to stdin.
         var fileExtension: String?
+        /// Text in stderr that marks a real syntax error. Any other failure (a crashed or
+        /// misinstalled tool) says nothing about the code, so it counts as unavailable.
+        var syntaxErrorMarkers: [String]
     }
 
     static func command(for language: String?) -> Command? {
@@ -168,14 +171,16 @@ public struct ProcessSyntaxChecker: SyntaxChecker {
             // Not /usr/bin/python3: without developer tools that shim opens an install dialog.
             guard let py = first(["/opt/homebrew/bin/python3", "/Library/Developer/CommandLineTools/usr/bin/python3",
                                   "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"]) else { return nil }
-            return Command(executable: py, arguments: ["-I", "-c", "import ast,sys; ast.parse(sys.stdin.read())"], fileExtension: nil)
+            return Command(executable: py, arguments: ["-I", "-c", "import ast,sys; ast.parse(sys.stdin.read())"], fileExtension: nil,
+                           syntaxErrorMarkers: ["SyntaxError", "IndentationError", "TabError"])
         case "javascript", "js", "node":
             guard let node = first(["/opt/homebrew/bin/node", "/usr/local/bin/node"]) else { return nil }
-            return Command(executable: node, arguments: ["--check"], fileExtension: "js")
+            return Command(executable: node, arguments: ["--check"], fileExtension: "js", syntaxErrorMarkers: ["SyntaxError"])
         case "swift":
             guard let swiftc = first(["/Library/Developer/CommandLineTools/usr/bin/swiftc",
                                       "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"]) else { return nil }
-            return Command(executable: swiftc, arguments: ["-parse"], fileExtension: "swift")
+            // Parse errors name the file ("candidate.swift:3:5: error: …"); toolchain failures don't.
+            return Command(executable: swiftc, arguments: ["-parse"], fileExtension: "swift", syntaxErrorMarkers: [".swift:"])
         default:
             return nil
         }
@@ -222,9 +227,13 @@ public struct ProcessSyntaxChecker: SyntaxChecker {
             process.terminate()
             return .unavailable
         }
+        // Killed by a signal (e.g. dyld abort on a broken install): not a verdict on the code.
+        guard process.terminationReason == .exit else { return .unavailable }
         if process.terminationStatus == 0 { return .valid }
         let err = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let lastLine = err.split(whereSeparator: \.isNewline).last.map(String.init) ?? "exit \(process.terminationStatus)"
-        return .invalid(lastLine)
+        guard let line = err.split(whereSeparator: \.isNewline).first(where: { l in
+            cmd.syntaxErrorMarkers.contains { l.contains($0) } && (cmd.fileExtension != "swift" || l.contains(": error:"))
+        }) else { return .unavailable }
+        return .invalid(line.trimmingCharacters(in: .whitespaces))
     }
 }
