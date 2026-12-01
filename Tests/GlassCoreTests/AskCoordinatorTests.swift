@@ -246,14 +246,15 @@ struct AskCoordinatorTests {
 @MainActor
 struct SolveCodeTests {
     @Test func codeProblemIsRewrittenThenSolvedByAFreshCall() async {
-        let fake = FakeBackend(streams: 2)
-        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        // Router + two candidates; identical candidates need no review.
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
         c.ask([.text("q")], solveCode: true)
         fake.conts[0].yield(.textDelta("<<SOL"))
         fake.conts[0].yield(.textDelta("VE>>\nTwo Sum: return indices."))
         fake.conts[0].yield(.completed(assistant: assistantMsg("<<SOLVE>>\nTwo Sum: return indices.")))
         fake.conts[0].finish()
-        await waitUntil { fake.requests.count == 2 }
+        await waitUntil { fake.requests.count == 3 }
         #expect(c.state == .streaming(text: "", auto: false))
 
         let first = fake.requests[0]
@@ -262,11 +263,16 @@ struct SolveCodeTests {
         #expect(second.system == SolveKind.code.system)
         #expect(second.messages == [ChatMessage(role: .user, content: [.text("Two Sum: return indices.")])])
         #expect(second.model == Settings().model)
+        #expect(fake.requests[2].messages == second.messages)
+        #expect(fake.requests[2].system == second.system)
 
-        fake.conts[1].yield(.textDelta("```py\nx\n```"))
-        fake.conts[1].yield(.completed(assistant: assistantMsg("```py\nx\n```")))
-        fake.conts[1].finish()
+        for i in 1...2 {
+            fake.conts[i].yield(.textDelta("```py\nx\n```"))
+            fake.conts[i].yield(.completed(assistant: assistantMsg("```py\nx\n```")))
+            fake.conts[i].finish()
+        }
         await c.currentTask?.value
+        #expect(fake.requests.count == 3)
         #expect(c.state == .done(text: "```py\nx\n```", auto: false))
         // The routing paragraph was sent but isn't kept: history shows the ask answered by the code.
         #expect(c.session.messages == [
@@ -354,14 +360,16 @@ struct SolveCodeTests {
     }
 
     @Test func secondStageErrorFails() async {
-        let fake = FakeBackend(streams: 2)
-        let c = AskCoordinator(backend: { fake }, settings: { Settings() })
+        // Both code candidates fail.
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
         c.ask([.text("q")], solveCode: true)
         fake.conts[0].yield(.textDelta("<<SOLVE>> P"))
         fake.conts[0].yield(.completed(assistant: assistantMsg("<<SOLVE>> P")))
         fake.conts[0].finish()
-        await waitUntil { fake.requests.count == 2 }
+        await waitUntil { fake.requests.count == 3 }
         fake.conts[1].finish(throwing: BackendError.stream("Overloaded"))
+        fake.conts[2].finish(throwing: BackendError.stream("Overloaded"))
         await c.currentTask?.value
         #expect(c.state == .failed("Overloaded"))
         #expect(c.session.messages.isEmpty)

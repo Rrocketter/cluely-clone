@@ -26,7 +26,10 @@ public enum SolveKind: String, CaseIterable, Sendable {
     public var system: String {
         switch self {
         case .code:
-            "You are an expert programmer. Solve the problem with optimal time and space complexity, handling every edge case. Reply with only the complete solution in one fenced code block: no explanation before or after it."
+            """
+            You are an expert programmer. Before you answer, work out the constraints and edge cases, choose the algorithm and data structures with the best time and space complexity, and check your solution against the examples given. Write clean, readable code in the language and with the exact signature the problem uses (Python if none), following that language's conventions. Comment only logic that isn't obvious. Avoid needless abstraction and boilerplate.
+            Reply with only the complete solution in one fenced code block tagged with its language, then one line giving its time and space complexity. Nothing else.
+            """
         case .mcq:
             "You are an expert. Answer the multiple-choice question. First line: the correct option label(s) and text in bold. Second line: one short sentence of reasoning. Nothing else."
         case .review:

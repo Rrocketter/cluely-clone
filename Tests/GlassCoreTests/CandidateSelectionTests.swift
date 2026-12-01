@@ -1,0 +1,311 @@
+import Testing
+import Foundation
+@testable import GlassCore
+
+/// Returns `.invalid` for code containing any of `invalidMarkers`, `.valid` otherwise.
+struct FakeSyntaxChecker: SyntaxChecker {
+    var invalidMarkers: [String] = []
+    var result: SyntaxCheck = .valid
+    func check(code: String, language: String?) async -> SyntaxCheck {
+        invalidMarkers.contains { code.contains($0) } ? .invalid("bad syntax") : result
+    }
+}
+
+let SOLUTION_ONE = "```python\ndef two_sum(nums, target):\n    return [0, 1]\n```\nTime: O(1), Space: O(1)"
+let SOLUTION_TWO = "```python\ndef two_sum(nums, target):\n    seen = {}\n    for i, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], i]\n        seen[n] = i\n```\nTime: O(n), Space: O(n)"
+
+extension FakeBackend {
+    func reply(_ i: Int, _ text: String, stopReason: String? = nil) {
+        conts[i].yield(.textDelta(text))
+        conts[i].yield(.completed(assistant: assistantMsg(text), stopReason: stopReason))
+        conts[i].finish()
+    }
+}
+
+/// Routes a code problem; afterwards requests 1 and 2 are the candidates, 3 the review.
+@MainActor
+func askCode(_ c: AskCoordinator, _ fake: FakeBackend, problem: String = "Two Sum") async {
+    c.ask([.text("q")], solveCode: true)
+    fake.reply(0, "<<SOLVE:code>>\n\(problem)")
+    await waitUntil { fake.requests.count == 3 }
+}
+
+@MainActor
+struct TwoCandidatePipelineTests {
+    @Test func bothCandidatesAreIndependentRequestsForTheSameProblem() async {
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake, problem: "Problem P")
+        for r in fake.requests[1...2] {
+            #expect(r.system == SolveKind.code.system)
+            #expect(r.messages == [ChatMessage(role: .user, content: [.text("Problem P")])]) // no shared history
+        }
+        fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_ONE)
+        await c.currentTask?.value
+    }
+
+    @Test func nothingIsShownUntilSelection() async {
+        let fake = FakeBackend(streams: 4)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.reply(1, SOLUTION_ONE)
+        let head = String(SOLUTION_TWO.prefix(20))
+        fake.conts[2].yield(.textDelta(head))
+        for _ in 0..<1000 { await Task.yield() }
+        #expect(c.state == .streaming(text: "", auto: false))
+        fake.reply(2, String(SOLUTION_TWO.dropFirst(20)))
+        await waitUntil { fake.requests.count == 4 }
+        #expect(c.state == .streaming(text: "", auto: false))
+        fake.reply(3, "B")
+        await c.currentTask?.value
+        #expect(c.state == .done(text: SOLUTION_TWO, auto: false))
+    }
+
+    @Test func reviewerChoosesBetweenDifferingValidCandidates() async {
+        for (verdict, expected) in [("B\nLinear time.", SOLUTION_TWO), ("**A**", SOLUTION_ONE)] {
+            let fake = FakeBackend(streams: 4)
+            let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+            await askCode(c, fake)
+            fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_TWO)
+            await waitUntil { fake.requests.count == 4 }
+            let review = fake.requests[3]
+            #expect(review.system == CandidateSelector.reviewSystem)
+            #expect(review.messages == [ChatMessage(role: .user, content: [.text(
+                CandidateSelector.reviewPrompt(problem: "Two Sum", a: SOLUTION_ONE, b: SOLUTION_TWO))])])
+            fake.reply(3, verdict)
+            await c.currentTask?.value
+            #expect(c.state == .done(text: expected, auto: false))
+            #expect(c.session.messages == [ChatMessage(role: .user, content: [.text("q")]), assistantMsg(expected)])
+            #expect(c.lastSelection?.usedReview == true)
+        }
+    }
+
+    @Test func syntaxErrorDecidesWithoutReview() async {
+        let fake = FakeBackend(streams: 3)
+        let checker = FakeSyntaxChecker(invalidMarkers: ["return [0, 1]"])
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: checker)
+        await askCode(c, fake)
+        fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_TWO)
+        await c.currentTask?.value
+        #expect(c.state == .done(text: SOLUTION_TWO, auto: false))
+        #expect(fake.requests.count == 3)
+        #expect(c.lastSelection?.usedReview == false)
+    }
+
+    @Test func identicalCandidatesSkipReviewAndKeepTheFirst() async {
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        // Same code, different whitespace and complexity line.
+        fake.reply(1, SOLUTION_ONE)
+        fake.reply(2, SOLUTION_ONE.replacingOccurrences(of: "    return", with: "  return") + " ")
+        await c.currentTask?.value
+        #expect(c.state == .done(text: SOLUTION_ONE, auto: false))
+        #expect(c.lastSelection?.selectedIndex == 0)
+        #expect(fake.requests.count == 3)
+    }
+
+    @Test func oneFailedCandidateUsesTheOther() async {
+        for failing in [1, 2] {
+            let fake = FakeBackend(streams: 3)
+            let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+            await askCode(c, fake)
+            let other = failing == 1 ? 2 : 1
+            let otherText = other == 1 ? SOLUTION_ONE : SOLUTION_TWO
+            fake.conts[failing].finish(throwing: BackendError.stream("Overloaded"))
+            fake.reply(other, otherText)
+            await c.currentTask?.value
+            #expect(c.state == .done(text: otherText, auto: false))
+            #expect(fake.requests.count == 3)
+        }
+    }
+
+    @Test func incompleteCandidateIsNotSelected() async {
+        // Candidate two is cut off and candidate one has an unclosed fence: neither may win over
+        // a complete one, and a truncated candidate must never be shown as if it were whole.
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.reply(1, SOLUTION_ONE)
+        fake.reply(2, SOLUTION_TWO, stopReason: "max_tokens")
+        await c.currentTask?.value
+        #expect(c.state == .done(text: SOLUTION_ONE, auto: false))
+
+        let fake2 = FakeBackend(streams: 3)
+        let c2 = AskCoordinator(backend: { fake2 }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c2, fake2)
+        fake2.reply(1, "```python\ndef two_sum(nums, target):")
+        fake2.reply(2, SOLUTION_TWO)
+        await c2.currentTask?.value
+        #expect(c2.state == .done(text: SOLUTION_TWO, auto: false))
+    }
+
+    @Test func streamEndingWithoutCompletionCountsAsFailed() async {
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.conts[1].yield(.textDelta(SOLUTION_ONE))
+        fake.conts[1].finish() // no .completed event
+        fake.reply(2, SOLUTION_TWO)
+        await c.currentTask?.value
+        #expect(c.state == .done(text: SOLUTION_TWO, auto: false))
+    }
+
+    @Test func bothCutOffShowsFirstWithCutOffNote() async {
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.reply(1, "```python\nhalf", stopReason: "max_tokens")
+        fake.reply(2, "```python\nother", stopReason: "max_tokens")
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "```python\nhalf" + AskCoordinator.cutOffNote, auto: false))
+    }
+
+    @Test func bothEmptyFails() async {
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.reply(1, ""); fake.reply(2, "  ")
+        await c.currentTask?.value
+        #expect(c.state == .failed(AskCoordinator.emptyAnswerMessage))
+        #expect(c.session.messages.isEmpty)
+    }
+
+    @Test func reviewerFailureFallsBackToTheFirstCandidate() async {
+        // Neither an error nor an unparseable verdict may default to the later candidate.
+        for bad in [nil, "Both are fine."] as [String?] {
+            let fake = FakeBackend(streams: 4)
+            let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+            await askCode(c, fake)
+            fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_TWO)
+            await waitUntil { fake.requests.count == 4 }
+            if let bad { fake.reply(3, bad) } else { fake.conts[3].finish(throwing: BackendError.stream("x")) }
+            await c.currentTask?.value
+            #expect(c.state == .done(text: SOLUTION_ONE, auto: false))
+            #expect(c.lastSelection?.reviewVerdict == nil)
+        }
+    }
+
+    @Test func newAskDuringCandidatesNeverMixesAnswers() async {
+        let fake = FakeBackend(streams: 6)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake, problem: "Problem A")
+        fake.reply(1, SOLUTION_ONE) // A's first candidate done, second still running
+        let taskA = c.currentTask
+
+        c.ask([.text("q2")], solveCode: true)
+        await taskA?.value
+        // A's late candidate must not leak into B.
+        fake.reply(2, SOLUTION_TWO)
+        fake.reply(3, "<<SOLVE:code>>\nProblem B")
+        await waitUntil { fake.requests.count == 6 }
+        #expect(fake.requests[4].messages == [ChatMessage(role: .user, content: [.text("Problem B")])])
+        #expect(fake.requests[5].messages == [ChatMessage(role: .user, content: [.text("Problem B")])])
+        let answerB = "```python\nprint('B')\n```"
+        fake.reply(4, answerB); fake.reply(5, answerB)
+        await c.currentTask?.value
+        #expect(c.state == .done(text: answerB, auto: false))
+        #expect(c.session.messages == [ChatMessage(role: .user, content: [.text("q2")]), assistantMsg(answerB)])
+        #expect(fake.requests.count == 6)
+    }
+
+    @Test func cancelledByNewSessionLeavesNothingBehind() async {
+        let fake = FakeBackend(streams: 3)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        let t = c.currentTask
+        c.newSession()
+        await t?.value
+        fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_TWO)
+        #expect(c.state == .idle)
+        #expect(c.session.messages.isEmpty)
+    }
+
+    @Test func renderedAndCopiedCodeIsTheSelectedCandidate() async {
+        // The overlay renders `parseMarkdown(state text)` and the copy button copies each
+        // `.code` block's string, so both must come from the selected candidate.
+        let fake = FakeBackend(streams: 4)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_TWO)
+        await waitUntil { fake.requests.count == 4 }
+        fake.reply(3, "B")
+        await c.currentTask?.value
+        guard case .done(let text, _) = c.state else { Issue.record("not done"); return }
+        let codes = parseMarkdown(text).compactMap { b -> String? in if case .code(_, let s) = b { s } else { nil } }
+        #expect(codes.count == 1)
+        #expect(codes[0].contains("seen = {}"))
+        #expect(!codes[0].contains("return [0, 1]"))
+        // The next request replays the selected answer as history.
+        guard case .text(let stored) = c.session.messages.last?.content.first else { Issue.record("no history"); return }
+        #expect(stored == SOLUTION_TWO)
+    }
+
+    @Test func nonCodeKindsStaySingleCall() async {
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        c.ask([.text("q")], solveCode: true)
+        fake.reply(0, "<<SOLVE:mcq>>\nWhich?")
+        await waitUntil { fake.requests.count == 2 }
+        fake.reply(1, "**B**")
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "**B**", auto: false))
+        #expect(fake.requests.count == 2)
+    }
+}
+
+struct CandidateSelectorTests {
+    func eval(_ i: Int, _ text: String, stop: String? = nil, checker: SyntaxChecker = FakeSyntaxChecker()) async -> CandidateEvaluation {
+        await CandidateSelector.evaluate(SolutionCandidate(index: i, text: text, stopReason: stop), checker: checker)
+    }
+
+    @Test func hardChecks() async {
+        #expect(await eval(0, SOLUTION_ONE).passes)
+        #expect(await eval(0, "").rejection == "empty")
+        #expect(await eval(0, SOLUTION_ONE, stop: "max_tokens").rejection == "cut off")
+        #expect(await eval(0, "Just prose.").rejection == "no code block")
+        #expect(await eval(0, "```py\na\n```\n```py\nb\n```").rejection == "expected one closed code block")
+        #expect(await eval(0, "```py\nunclosed").rejection == "expected one closed code block")
+        #expect(await eval(0, "```py\n\n```").rejection == "empty code block")
+        let bad = await eval(0, SOLUTION_ONE, checker: FakeSyntaxChecker(invalidMarkers: ["def"]))
+        #expect(bad.rejection == "syntax error: bad syntax")
+        #expect(await eval(0, SOLUTION_ONE).language == "python")
+    }
+
+    @Test func decisions() async {
+        let one = await eval(0, SOLUTION_ONE), two = await eval(1, SOLUTION_TWO)
+        #expect(CandidateSelector.decide([one, two]) == .review(0, 1))
+        #expect(CandidateSelector.decide([one, await eval(1, SOLUTION_ONE)]) == .pick(0))
+        #expect(CandidateSelector.decide([await eval(0, SOLUTION_ONE, stop: "max_tokens"), two]) == .pick(1))
+        // A parsed-valid candidate beats one whose syntax couldn't be checked.
+        let unchecked = await eval(0, SOLUTION_ONE, checker: FakeSyntaxChecker(result: .unavailable))
+        #expect(CandidateSelector.decide([unchecked, two]) == .pick(1))
+        // Different languages: a parse result can't rank them, so the reviewer decides.
+        let cpp = await eval(0, "```cpp\nint f() { return 1; }\n```", checker: FakeSyntaxChecker(result: .unavailable))
+        #expect(CandidateSelector.decide([cpp, two]) == .review(0, 1))
+        #expect(CandidateSelector.decide([await eval(0, ""), await eval(1, " ")]) == .none)
+    }
+
+    @Test func verdictParsing() {
+        #expect(CandidateSelector.parseVerdict("A") == "A")
+        #expect(CandidateSelector.parseVerdict("\n**B**\nbecause") == "B")
+        #expect(CandidateSelector.parseVerdict("B.") == "B")
+        #expect(CandidateSelector.parseVerdict("Both") == nil)
+        #expect(CandidateSelector.parseVerdict("A or B") == nil)
+        #expect(CandidateSelector.parseVerdict("") == nil)
+    }
+
+    @Test func processCheckerParsesWithoutRunning() async throws {
+        let checker = ProcessSyntaxChecker()
+        try #require(ProcessSyntaxChecker.command(for: "python") != nil)
+        #expect(await checker.check(code: "def f(x):\n    return x + 1\n", language: "python") == .valid)
+        guard case .invalid = await checker.check(code: "def f(:\n", language: "python") else {
+            Issue.record("expected a syntax error"); return
+        }
+        // Parsing must not execute: this would create a file if run.
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("glass-exec-\(UUID().uuidString)")
+        _ = await checker.check(code: "open(\(String(reflecting: marker.path)), 'w').close()\n", language: "python")
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        #expect(await checker.check(code: "x", language: "cobol") == .unavailable)
+    }
+}

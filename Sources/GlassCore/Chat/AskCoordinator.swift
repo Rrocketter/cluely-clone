@@ -31,12 +31,17 @@ public final class AskCoordinator {
 
     @ObservationIgnored private let backend: () -> ModelBackend
     @ObservationIgnored private let settings: () -> Settings
+    @ObservationIgnored private let syntaxChecker: SyntaxChecker
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private(set) var currentTask: Task<Void, Never>?
+    /// How the last two-candidate code answer was chosen.
+    @ObservationIgnored public private(set) var lastSelection: SelectionReport?
 
-    public init(backend: @escaping () -> ModelBackend, settings: @escaping () -> Settings) {
+    public init(backend: @escaping () -> ModelBackend, settings: @escaping () -> Settings,
+                syntaxChecker: SyntaxChecker = ProcessSyntaxChecker()) {
         self.backend = backend
         self.settings = settings
+        self.syntaxChecker = syntaxChecker
         self.session = ChatSession(system: PromptBuilder.system(settings: settings()))
     }
 
@@ -76,10 +81,16 @@ public final class AskCoordinator {
                     guard !problem.isEmpty else { me.state = .failed(Self.emptyAnswerMessage); return }
                     let solver = ModelRequest(system: kind.system, messages: [ChatMessage(role: .user, content: [.text(problem)])],
                                               model: s.model, effort: s.effort, workspaceID: s.workspaceID)
-                    guard let solved = try await me.consume(me.backend().stream(solver), gen: gen, onText: { t in
-                        me.state = .streaming(text: t, auto: auto)
-                    }) else { return }
-                    (text, stopReason) = (solved.0, solved.2)
+                    if kind == .code {
+                        // Two independent candidates; nothing is shown until one is selected.
+                        guard let chosen = try await me.solveWithTwoCandidates(solver, problem: problem, gen: gen) else { return }
+                        (text, stopReason) = (chosen.text, chosen.stopReason)
+                    } else {
+                        guard let solved = try await me.consume(me.backend().stream(solver), gen: gen, onText: { t in
+                            me.state = .streaming(text: t, auto: auto)
+                        }) else { return }
+                        (text, stopReason) = (solved.0, solved.2)
+                    }
                     assistant = ChatMessage(role: .assistant, content: [.text(text)])
                     stored = original
                 }
@@ -99,6 +110,79 @@ public final class AskCoordinator {
                 me.state = .failed(error.localizedDescription)
             }
         }
+    }
+
+    private enum CandidateOutcome {
+        case finished(SolutionCandidate)
+        case failed(Error)
+        case superseded
+    }
+
+    /// Never throws, so one failed candidate doesn't cancel the other.
+    private func collect(_ stream: AsyncThrowingStream<BackendEvent, Error>, index: Int, gen: Int) async -> CandidateOutcome {
+        do {
+            guard let (text, _, stopReason) = try await consume(stream, gen: gen, onText: { _ in }) else { return .superseded }
+            return .finished(SolutionCandidate(index: index, text: text, stopReason: stopReason))
+        } catch {
+            return .failed(error)
+        }
+    }
+
+    /// Generates two candidates in parallel from the same history-free request, checks both, and
+    /// returns the stronger one. A review call runs only when the checks can't separate them.
+    /// nil when superseded or cancelled; throws when neither candidate produced an answer.
+    private func solveWithTwoCandidates(_ request: ModelRequest, problem: String, gen: Int) async throws -> SolutionCandidate? {
+        // Created in order so candidate 0 is always the first request.
+        let s0 = backend().stream(request)
+        let s1 = backend().stream(request)
+        async let o0 = collect(s0, index: 0, gen: gen)
+        async let o1 = collect(s1, index: 1, gen: gen)
+        let outcomes = await [o0, o1]
+        guard generation == gen, !Task.isCancelled else { return nil }
+
+        var candidates: [SolutionCandidate] = []
+        var firstError: Error?
+        for outcome in outcomes {
+            switch outcome {
+            case .finished(let c): candidates.append(c)
+            case .failed(let e): firstError = firstError ?? e
+            case .superseded: return nil
+            }
+        }
+        if candidates.isEmpty { throw firstError ?? BackendError.stream("The response ended unexpectedly.") }
+
+        var evals: [CandidateEvaluation] = []
+        for c in candidates { evals.append(await CandidateSelector.evaluate(c, checker: syntaxChecker)) }
+        guard generation == gen, !Task.isCancelled else { return nil }
+
+        var report = SelectionReport(selectedIndex: -1, evaluations: evals, usedReview: false, reviewVerdict: nil)
+        let byIndex = Dictionary(uniqueKeysWithValues: candidates.map { ($0.index, $0) })
+        switch CandidateSelector.decide(evals) {
+        case .none:
+            // Every finished candidate was empty; the caller reports the empty answer.
+            report.selectedIndex = candidates[0].index
+        case .pick(let i):
+            report.selectedIndex = i
+        case .review(let a, let b):
+            report.usedReview = true
+            report.selectedIndex = a // on reviewer failure, fall back to the earlier candidate
+            let review = ModelRequest(
+                system: CandidateSelector.reviewSystem,
+                messages: [ChatMessage(role: .user, content: [.text(CandidateSelector.reviewPrompt(
+                    problem: problem, a: byIndex[a]!.text, b: byIndex[b]!.text))])],
+                model: request.model, effort: .low, maxTokens: 4000, workspaceID: request.workspaceID)
+            do {
+                guard let (verdictText, _, _) = try await consume(backend().stream(review), gen: gen, onText: { _ in }) else { return nil }
+                if let verdict = CandidateSelector.parseVerdict(verdictText) {
+                    report.reviewVerdict = verdict
+                    report.selectedIndex = verdict == "A" ? a : b
+                }
+            } catch {
+                guard generation == gen, !Task.isCancelled else { return nil }
+            }
+        }
+        lastSelection = report
+        return byIndex[report.selectedIndex]
     }
 
     /// Reads a stream to completion; nil when superseded or cancelled.
