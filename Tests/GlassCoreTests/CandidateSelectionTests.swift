@@ -171,18 +171,52 @@ struct TwoCandidatePipelineTests {
         #expect(c.session.messages.isEmpty)
     }
 
-    @Test func reviewerFailureFallsBackToTheFirstCandidate() async {
-        // Neither an error nor an unparseable verdict may default to the later candidate.
-        for bad in [nil, "Both are fine."] as [String?] {
-            let fake = FakeBackend(streams: 4)
-            let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
-            await askCode(c, fake)
-            fake.reply(1, SOLUTION_ONE); fake.reply(2, SOLUTION_TWO)
-            await waitUntil { fake.requests.count == 4 }
-            if let bad { fake.reply(3, bad) } else { fake.conts[3].finish(throwing: BackendError.stream("x")) }
-            await c.currentTask?.value
-            #expect(c.state == .done(text: SOLUTION_ONE, auto: false))
-            #expect(c.lastSelection?.reviewVerdict == nil)
+    /// Runs one code ask with candidates generated in `order` and the reviewer replying `verdict`
+    /// (nil = review call fails). Returns the shown text and the review request's prompt.
+    func runReview(_ order: [String], verdict: String?) async -> (shown: AnswerState, reviewPrompt: [ChatMessage], selection: SelectionReport?) {
+        let fake = FakeBackend(streams: 4)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        await askCode(c, fake)
+        fake.reply(1, order[0]); fake.reply(2, order[1])
+        await waitUntil { fake.requests.count == 4 }
+        if let verdict { fake.reply(3, verdict) } else { fake.conts[3].finish(throwing: BackendError.stream("x")) }
+        await c.currentTask?.value
+        return (c.state, fake.requests[3].messages, c.lastSelection)
+    }
+
+    @Test func reviewerFailureOrUnclearVerdictUsesNeutralTieBreak() async {
+        // Neither generation slot wins by default: the simpler (shorter) code does, in either order.
+        for order in [[SOLUTION_ONE, SOLUTION_TWO], [SOLUTION_TWO, SOLUTION_ONE]] {
+            for bad in [nil, "Both are fine."] as [String?] {
+                let r = await runReview(order, verdict: bad)
+                #expect(r.shown == .done(text: SOLUTION_ONE, auto: false))
+                #expect(r.selection?.reviewVerdict == nil)
+            }
+        }
+    }
+
+    @Test func tieVerdictIsNeutralInEitherOrder() async {
+        for order in [[SOLUTION_ONE, SOLUTION_TWO], [SOLUTION_TWO, SOLUTION_ONE]] {
+            let r = await runReview(order, verdict: "TIE\nSame approach and complexity.")
+            #expect(r.selection?.reviewVerdict == "TIE")
+            #expect(r.shown == .done(text: SOLUTION_ONE, auto: false)) // shorter code
+        }
+        // The tie-break follows content, not slot: make the second-generated candidate the shorter one.
+        let short = "```python\ndef f(): pass\n```\nO(1)"
+        let r = await runReview([SOLUTION_TWO, short], verdict: "TIE")
+        #expect(r.shown == .done(text: short, auto: false))
+        #expect(r.selection?.selectedIndex == 1)
+    }
+
+    @Test func reversedGenerationOrderGivesTheSameReviewAndResult() async {
+        // The reviewer sees the same prompt whichever candidate finished generating first,
+        // so any first-slot bias can't track generation order.
+        for verdict in ["A", "B"] {
+            let fwd = await runReview([SOLUTION_ONE, SOLUTION_TWO], verdict: verdict)
+            let rev = await runReview([SOLUTION_TWO, SOLUTION_ONE], verdict: verdict)
+            #expect(fwd.reviewPrompt == rev.reviewPrompt)
+            #expect(fwd.shown == rev.shown)
+            #expect(fwd.selection?.selectedIndex != rev.selection?.selectedIndex) // same text, different slot
         }
     }
 
@@ -286,6 +320,14 @@ struct CandidateSelectorTests {
         #expect(CandidateSelector.decide([await eval(0, ""), await eval(1, " ")]) == .none)
     }
 
+    @Test func reviewOrderAndTieBreakIgnoreGenerationOrder() async {
+        let x0 = await eval(0, SOLUTION_ONE), y1 = await eval(1, SOLUTION_TWO)
+        let x1 = await eval(1, SOLUTION_ONE), y0 = await eval(0, SOLUTION_TWO)
+        #expect(CandidateSelector.reviewOrder(x0, y1).0.candidate.text == CandidateSelector.reviewOrder(y0, x1).0.candidate.text)
+        #expect(CandidateSelector.tieBreak(x0, y1) == 0)
+        #expect(CandidateSelector.tieBreak(y0, x1) == 1)
+    }
+
     @Test func verdictParsing() {
         #expect(CandidateSelector.parseVerdict("A") == "A")
         #expect(CandidateSelector.parseVerdict("\n**B**\nbecause") == "B")
@@ -293,6 +335,9 @@ struct CandidateSelectorTests {
         #expect(CandidateSelector.parseVerdict("Both") == nil)
         #expect(CandidateSelector.parseVerdict("A or B") == nil)
         #expect(CandidateSelector.parseVerdict("") == nil)
+        #expect(CandidateSelector.parseVerdict("TIE") == "TIE")
+        #expect(CandidateSelector.parseVerdict("**Tie.**\nequal") == "TIE")
+        #expect(CandidateSelector.reviewSystem.contains("TIE"))
     }
 
     @Test func toolFailureIsUnavailableNotASyntaxError() {

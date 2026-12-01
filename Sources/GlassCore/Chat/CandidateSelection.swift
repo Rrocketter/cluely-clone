@@ -127,21 +127,39 @@ public enum CandidateSelector {
     public static let reviewSystem = """
         You compare two solutions to the same programming problem. Judge them in this order: \
         correctness on every valid input, including edge cases; time and space complexity; \
-        readability and idiomatic use of the language. The first line of your reply must be only \
-        the letter A or B, naming the better solution. Then give at most one short sentence of reason.
+        readability and idiomatic use of the language. Their order is arbitrary and says nothing \
+        about quality. The first line of your reply must be only A or B, naming the better solution, \
+        or TIE if neither is better on these criteria. Then give at most one short sentence of reason.
         """
 
     public static func reviewPrompt(problem: String, a: String, b: String) -> String {
         "<problem>\n\(problem)\n</problem>\n\n<solution_a>\n\(a)\n</solution_a>\n\n<solution_b>\n\(b)\n</solution_b>"
     }
 
-    /// "A" or "B" from the reviewer's first line, ignoring markdown emphasis and trailing punctuation.
+    /// The order to show two candidates to the reviewer: by their code, never by generation order,
+    /// so a reviewer's preference for the first slot can't systematically favour one candidate.
+    public static func reviewOrder(_ x: CandidateEvaluation, _ y: CandidateEvaluation) -> (CandidateEvaluation, CandidateEvaluation) {
+        let kx = normalized(x.code ?? ""), ky = normalized(y.code ?? "")
+        if kx != ky { return kx < ky ? (x, y) : (y, x) }
+        return x.candidate.index <= y.candidate.index ? (x, y) : (y, x)
+    }
+
+    /// Neutral pick when the reviewer calls a tie, fails, or answers unclearly: the simpler (shorter)
+    /// code, then a content-based order. Generation order only matters when the code is identical.
+    public static func tieBreak(_ x: CandidateEvaluation, _ y: CandidateEvaluation) -> Int {
+        let kx = normalized(x.code ?? ""), ky = normalized(y.code ?? "")
+        if kx.count != ky.count { return kx.count < ky.count ? x.candidate.index : y.candidate.index }
+        return reviewOrder(x, y).0.candidate.index
+    }
+
+    /// "A", "B" or "TIE" from the reviewer's first line, ignoring markdown emphasis and trailing punctuation.
     public static func parseVerdict(_ text: String) -> String? {
         guard let line = text.split(whereSeparator: \.isNewline).first(where: {
             !$0.trimmingCharacters(in: .whitespaces).isEmpty
         }) else { return nil }
         let token = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t*_#`>"))
             .trimmingCharacters(in: CharacterSet(charactersIn: ".:)*_` "))
+        if token.uppercased() == "TIE" { return "TIE" }
         return token == "A" || token == "B" ? token : nil
     }
 }

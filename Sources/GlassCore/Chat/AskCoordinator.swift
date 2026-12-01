@@ -164,18 +164,22 @@ public final class AskCoordinator {
         case .pick(let i):
             report.selectedIndex = i
         case .review(let a, let b):
+            let ea = evals.first { $0.candidate.index == a }!, eb = evals.first { $0.candidate.index == b }!
+            let (shownA, shownB) = CandidateSelector.reviewOrder(ea, eb)
             report.usedReview = true
-            report.selectedIndex = a // on reviewer failure, fall back to the earlier candidate
+            // A tie, an unclear verdict or a failed review falls to the neutral tie-break.
+            report.selectedIndex = CandidateSelector.tieBreak(ea, eb)
             let review = ModelRequest(
                 system: CandidateSelector.reviewSystem,
                 messages: [ChatMessage(role: .user, content: [.text(CandidateSelector.reviewPrompt(
-                    problem: problem, a: byIndex[a]!.text, b: byIndex[b]!.text))])],
+                    problem: problem, a: shownA.candidate.text, b: shownB.candidate.text))])],
                 model: request.model, effort: .low, maxTokens: 4000, workspaceID: request.workspaceID)
             do {
                 guard let (verdictText, _, _) = try await consume(backend().stream(review), gen: gen, onText: { _ in }) else { return nil }
                 if let verdict = CandidateSelector.parseVerdict(verdictText) {
                     report.reviewVerdict = verdict
-                    report.selectedIndex = verdict == "A" ? a : b
+                    if verdict == "A" { report.selectedIndex = shownA.candidate.index }
+                    if verdict == "B" { report.selectedIndex = shownB.candidate.index }
                 }
             } catch {
                 guard generation == gen, !Task.isCancelled else { return nil }
