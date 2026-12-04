@@ -208,7 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 overlay.consumeQuestion(question)
-                coordinator.ask(content, solveCode: true)
+                // In a live call speed matters more: one streamed solver call instead of two candidates.
+                coordinator.ask(content, solveCode: true, twoCandidates: !(self.listen?.isActive ?? false))
             } catch {
                 guard !Task.isCancelled else { return }
                 let ns = error as NSError

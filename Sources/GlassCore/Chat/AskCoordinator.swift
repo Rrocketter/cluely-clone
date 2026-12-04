@@ -48,7 +48,8 @@ public final class AskCoordinator {
     /// Cancels any in-flight request first. The turn is appended to the session only on completion.
     /// With `solveCode`, a reply that rewrites a code problem (see `PromptPreset.solveRouting`) is
     /// hidden and sent to a fresh, history-free solver call whose code is what gets shown.
-    public func ask(_ content: [ContentBlock], auto: Bool = false, solveCode: Bool = false) {
+    /// `twoCandidates: false` keeps a code problem to one streamed solver call (faster, used while listening).
+    public func ask(_ content: [ContentBlock], auto: Bool = false, solveCode: Bool = false, twoCandidates: Bool = true) {
         if case .streaming(let partial, _) = state {
             state = .interrupted(text: partial)
             if !partial.isEmpty { interruptedText = partial }
@@ -81,7 +82,7 @@ public final class AskCoordinator {
                     guard !problem.isEmpty else { me.state = .failed(Self.emptyAnswerMessage); return }
                     let solver = ModelRequest(system: kind.system, messages: [ChatMessage(role: .user, content: [.text(problem)])],
                                               model: s.model, effort: s.effort, workspaceID: s.workspaceID)
-                    if kind == .code {
+                    if kind == .code, twoCandidates {
                         // Two independent candidates; nothing is shown until one is selected.
                         guard let chosen = try await me.solveWithTwoCandidates(solver, problem: problem, gen: gen) else { return }
                         (text, stopReason) = (chosen.text, chosen.stopReason)

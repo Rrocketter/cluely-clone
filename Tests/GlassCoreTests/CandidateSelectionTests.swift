@@ -275,6 +275,26 @@ struct TwoCandidatePipelineTests {
         #expect(stored == SOLUTION_TWO)
     }
 
+    @Test func singleCandidateModeStreamsOneSolverCallLikeBefore() async {
+        // Used while listening: no second candidate, no review, and code streams as it arrives.
+        let fake = FakeBackend(streams: 2)
+        let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
+        c.ask([.text("q")], solveCode: true, twoCandidates: false)
+        fake.reply(0, "<<SOLVE:code>>\nTwo Sum")
+        await waitUntil { fake.requests.count == 2 }
+        #expect(fake.requests[1].system == SolveKind.code.system)
+        fake.conts[1].yield(.textDelta("```python\n"))
+        await waitUntil { c.state == .streaming(text: "```python\n", auto: false) }
+        #expect(c.state == .streaming(text: "```python\n", auto: false))
+        fake.conts[1].yield(.textDelta("x\n```"))
+        fake.conts[1].yield(.completed(assistant: assistantMsg("```python\nx\n```")))
+        fake.conts[1].finish()
+        await c.currentTask?.value
+        #expect(c.state == .done(text: "```python\nx\n```", auto: false))
+        #expect(fake.requests.count == 2)
+        #expect(c.lastSelection == nil)
+    }
+
     @Test func nonCodeKindsStaySingleCall() async {
         let fake = FakeBackend(streams: 2)
         let c = AskCoordinator(backend: { fake }, settings: { Settings() }, syntaxChecker: FakeSyntaxChecker())
